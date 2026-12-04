@@ -233,7 +233,8 @@ export class PushService {
    * after the finished turn's transaction. Claims the finished row first, so
    * undoing and finishing the same turn again never sends it twice. Nothing is
    * sent when the turn came back to the same child or the next child has no
-   * login.
+   * login. At most once: a turn whose next child turns notifications on later,
+   * or whose send fails, is not sent again.
    */
   async notifyNextTurn(doneAssignmentId: string): Promise<number> {
     if (!this.enabled) return 0;
@@ -245,9 +246,18 @@ export class PushService {
       next_child_id: string | null;
       next_user_id: string | null;
     }>(
-      `UPDATE task_assignments ta
+      `WITH next AS (
+         SELECT o.child_id, c.user_id
+         FROM task_assignments o
+         LEFT JOIN children c ON c.id = o.child_id
+         WHERE o.task_id = (SELECT task_id FROM task_assignments WHERE id = $1)
+           AND o.status = 'pending'
+         ORDER BY o.created_at DESC
+         LIMIT 1
+       )
+       UPDATE task_assignments ta
        SET next_turn_notified_at = NOW()
-       FROM tasks t, children done
+       FROM tasks t, children done LEFT JOIN next ON true
        WHERE ta.id = $1
          AND ta.status = 'completed'
          AND ta.next_turn_notified_at IS NULL
@@ -257,10 +267,8 @@ export class PushService {
        RETURNING done.id AS done_child_id,
                  done.name AS done_child_name,
                  t.name AS task_name,
-                 (SELECT o.child_id FROM task_assignments o
-                  WHERE o.task_id = ta.task_id AND o.status = 'pending' LIMIT 1) AS next_child_id,
-                 (SELECT c.user_id FROM task_assignments o JOIN children c ON c.id = o.child_id
-                  WHERE o.task_id = ta.task_id AND o.status = 'pending' LIMIT 1) AS next_user_id`,
+                 next.child_id AS next_child_id,
+                 next.user_id AS next_user_id`,
       [doneAssignmentId],
     );
     const row = rows[0];
