@@ -163,7 +163,7 @@ function notifyParentsDone(
 function notifyNextTurn(fastify: FastifyInstance, assignmentId: string): void {
   pushService
     .notifyNextTurn(assignmentId)
-    .catch((err) => fastify.log.error({ err, assignmentId }, "Next turn notification failed"));
+    .catch((err) => fastify.log.error({ err, assignmentId }, 'Next turn notification failed'));
 }
 
 export default async function assignmentRoutes(fastify: FastifyInstance) {
@@ -1037,7 +1037,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         });
 
         notifyParentsDone(fastify, assignmentId, request.user?.userId);
-        if ("turn" in result) notifyNextTurn(fastify, assignmentId);
+        if ('turn' in result) notifyNextTurn(fastify, assignmentId);
         return reply.code(200).send(result);
       } catch (error) {
         if (error instanceof z.ZodError) {
