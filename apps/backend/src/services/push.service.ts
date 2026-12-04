@@ -7,6 +7,7 @@ import {
   NotFoundError,
 } from '../errors/index.js';
 import { ASSIGNMENT_TIME_ZONE, todayInTimeZone } from './assignment-scheduler.js';
+import { nextTurnBody } from './next-turn-message.js';
 
 /**
  * Web push (ST-623): stores browser subscriptions and sends the two messages
@@ -221,6 +222,65 @@ export class PushService {
         body: points > 0 ? `${row.task_name}, ${points} poeng` : row.task_name,
         url: 'home',
         tag: `done-${assignmentId}`,
+      },
+      DONE_TTL_SECONDS,
+    );
+  }
+
+  /**
+   * "Julie er ferdig med å tømme oppvaskmaskinen. Det er din tur neste gang." to
+   * the child who has the «Etter tur» chore's open turn now (ST-3396). Call it
+   * after the finished turn's transaction. Claims the finished row first, so
+   * undoing and finishing the same turn again never sends it twice. Nothing is
+   * sent when the turn came back to the same child or the next child has no
+   * login. At most once: a turn whose next child turns notifications on later,
+   * or whose send fails, is not sent again.
+   */
+  async notifyNextTurn(doneAssignmentId: string): Promise<number> {
+    if (!this.enabled) return 0;
+
+    const { rows } = await this.database.query<{
+      done_child_id: string;
+      done_child_name: string;
+      task_name: string;
+      next_child_id: string | null;
+      next_user_id: string | null;
+    }>(
+      `WITH next AS (
+         SELECT o.child_id, c.user_id
+         FROM task_assignments o
+         LEFT JOIN children c ON c.id = o.child_id
+         WHERE o.task_id = (SELECT task_id FROM task_assignments WHERE id = $1)
+           AND o.status = 'pending'
+         ORDER BY o.created_at DESC
+         LIMIT 1
+       )
+       UPDATE task_assignments ta
+       SET next_turn_notified_at = NOW()
+       FROM tasks t, children done LEFT JOIN next ON true
+       WHERE ta.id = $1
+         AND ta.status = 'completed'
+         AND ta.next_turn_notified_at IS NULL
+         AND t.id = ta.task_id
+         AND t.rule_type = 'next_in_line'
+         AND done.id = ta.child_id
+       RETURNING done.id AS done_child_id,
+                 done.name AS done_child_name,
+                 t.name AS task_name,
+                 next.child_id AS next_child_id,
+                 next.user_id AS next_user_id`,
+      [doneAssignmentId],
+    );
+    const row = rows[0];
+    if (!row?.next_user_id || row.next_child_id === row.done_child_id) return 0;
+
+    return this.sendToUsers(
+      [row.next_user_id],
+      {
+        title: 'Din tur neste gang',
+        body: nextTurnBody(row.done_child_name, row.task_name),
+        url: 'my-tasks',
+        tag: `next-turn-${doneAssignmentId}`,
       },
       DONE_TTL_SECONDS,
     );

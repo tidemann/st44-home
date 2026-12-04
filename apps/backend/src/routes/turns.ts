@@ -390,6 +390,11 @@ export default async function turnRoutes(fastify: FastifyInstance) {
           pushService
             .notifyAssignmentDone(assignmentId, userId)
             .catch((err) => fastify.log.error({ err, assignmentId }, 'Done notification failed'));
+          pushService
+            .notifyNextTurn(assignmentId)
+            .catch((err) =>
+              fastify.log.error({ err, assignmentId }, 'Next turn notification failed'),
+            );
         }
         return reply.send(outcome.result);
       } catch (error) {

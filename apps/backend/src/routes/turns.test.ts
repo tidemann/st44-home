@@ -4,6 +4,7 @@ import { build } from '../server.ts';
 import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { registerAndLogin } from '../test-helpers/auth.ts';
+import { PushService } from '../services/push.service.ts';
 
 /**
  * «Etter tur» chores (ST-2075): the turn, the tick and the scan, undo, history, moving by hand
@@ -289,6 +290,52 @@ describe('«Etter tur» chores (ST-2075)', () => {
     const turn = await turnOf();
     assert.strictEqual(turn.turnChildId, emma);
     assert.strictEqual(turn.assignmentId, done.rows[0].id);
+  });
+
+  test('the next child gets one «din tur» push; undo and tick again sends no second (ST-3396)', async () => {
+    const sent: { endpoint: string; body: string }[] = [];
+    const push = new PushService(
+      { publicKey: 'pub', privateKey: 'priv', subject: 'mailto:x@y.no' },
+      pool,
+      async (subscription, payload) => {
+        sent.push({ endpoint: subscription.endpoint, body: JSON.parse(payload).body });
+      },
+    );
+    const jonasUser = await pool.query(`SELECT user_id FROM children WHERE id = $1`, [jonas]);
+    await pool.query(
+      `INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth) VALUES ($1, $2, 'k', 'a')`,
+      [jonasUser.rows[0].user_id, `https://push.example/jonas-${stamp}`],
+    );
+    const tick = async (id: string, action: 'complete' | 'uncomplete') => {
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/assignments/${id}/${action}`,
+        headers: auth(emmaToken),
+      });
+      assert.strictEqual(res.statusCode, 200, res.body);
+    };
+
+    const { assignmentId } = await turnOf();
+    assert.ok(assignmentId);
+    await tick(assignmentId, 'complete');
+    assert.strictEqual(await push.notifyNextTurn(assignmentId), 1);
+    assert.deepStrictEqual(sent, [
+      {
+        endpoint: `https://push.example/jonas-${stamp}`,
+        body: 'Emma er ferdig med å tømme oppvaskmaskinen. Det er din tur neste gang.',
+      },
+    ]);
+
+    await tick(assignmentId, 'uncomplete');
+    await tick(assignmentId, 'complete');
+    assert.strictEqual(await push.notifyNextTurn(assignmentId), 0);
+    assert.strictEqual(sent.length, 1);
+
+    // Leave Emma with the turn for the tests below
+    await tick(assignmentId, 'uncomplete');
+    await pool.query(`DELETE FROM push_subscriptions WHERE endpoint = $1`, [
+      `https://push.example/jonas-${stamp}`,
+    ]);
   });
 
   test('the scan by the child whose turn it is does what the tick does', async () => {

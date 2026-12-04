@@ -159,6 +159,13 @@ function notifyParentsDone(
     .catch((err) => fastify.log.error({ err, assignmentId }, 'Done notification failed'));
 }
 
+/** Tells the child who has the «Etter tur» chore now that it is their turn (ST-3396); never fails the request */
+function notifyNextTurn(fastify: FastifyInstance, assignmentId: string): void {
+  pushService
+    .notifyNextTurn(assignmentId)
+    .catch((err) => fastify.log.error({ err, assignmentId }, 'Next turn notification failed'));
+}
+
 export default async function assignmentRoutes(fastify: FastifyInstance) {
   /**
    * POST /api/admin/tasks/generate-assignments
@@ -1030,6 +1037,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         });
 
         notifyParentsDone(fastify, assignmentId, request.user?.userId);
+        if ('turn' in result) notifyNextTurn(fastify, assignmentId);
         return reply.code(200).send(result);
       } catch (error) {
         if (error instanceof z.ZodError) {
