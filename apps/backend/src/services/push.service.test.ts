@@ -191,6 +191,94 @@ describe('Push Service', () => {
     });
   });
 
+  describe('notifyNextTurn («Etter tur», ST-3396)', () => {
+    const finished = (row: Row) =>
+      fakeDb([
+        [
+          'SET next_turn_notified_at',
+          [
+            {
+              done_child_id: 'julie',
+              done_child_name: 'Julie',
+              task_name: 'Tømme oppvaskmaskinen',
+              next_child_id: 'emma',
+              next_user_id: 'emma-user',
+              ...row,
+            },
+          ],
+        ],
+        ['FROM push_subscriptions', [sub('emma-phone')]],
+      ]);
+
+    test('tells the next child it is their turn', async () => {
+      const db = finished({});
+      const { sent, sender } = fakeSender();
+
+      assert.strictEqual(await new PushService(CONFIG, db, sender).notifyNextTurn('a1'), 1);
+
+      const lookup = db.calls.find((c) => c.text.includes('FROM push_subscriptions'));
+      assert.deepStrictEqual(lookup?.values, [['emma-user']]);
+      assert.deepStrictEqual(sent[0].payload, {
+        title: 'Din tur neste gang',
+        body: 'Julie er ferdig med å tømme oppvaskmaskinen. Det er din tur neste gang.',
+        url: 'my-tasks',
+        tag: 'next-turn-a1',
+      });
+    });
+
+    test('claims the finished turn once, only for an «Etter tur» chore', async () => {
+      const db = finished({});
+      await new PushService(CONFIG, db, fakeSender().sender).notifyNextTurn('a1');
+
+      const claim = db.calls[0].text;
+      assert.match(claim, /next_turn_notified_at IS NULL/);
+      assert.match(claim, /rule_type = 'next_in_line'/);
+      assert.match(claim, /status = 'completed'/);
+    });
+
+    test('sends nothing when the turn is already claimed or not a turn chore', async () => {
+      const { sent, sender } = fakeSender();
+      assert.strictEqual(await new PushService(CONFIG, fakeDb(), sender).notifyNextTurn('a1'), 0);
+      assert.strictEqual(sent.length, 0);
+    });
+
+    test('sends nothing when the turn came back to the same child', async () => {
+      const db = finished({ next_child_id: 'julie', next_user_id: 'julie-user' });
+      const { sent, sender } = fakeSender();
+      assert.strictEqual(await new PushService(CONFIG, db, sender).notifyNextTurn('a1'), 0);
+      assert.strictEqual(sent.length, 0);
+      assert.ok(!db.calls.some((c) => c.text.includes('FROM push_subscriptions')));
+    });
+
+    test('sends nothing, without an error, when the next child has no login or no phone', async () => {
+      const { sent, sender } = fakeSender();
+      const noLogin = finished({ next_user_id: null });
+      assert.strictEqual(await new PushService(CONFIG, noLogin, sender).notifyNextTurn('a1'), 0);
+
+      const noPhone = finished({});
+      noPhone.calls.length = 0;
+      const service = new PushService(
+        CONFIG,
+        {
+          calls: noPhone.calls,
+          query: (text: string, values?: unknown[]) =>
+            text.includes('FROM push_subscriptions')
+              ? Promise.resolve({ rows: [] })
+              : noPhone.query(text, values),
+        } as unknown as ReturnType<typeof fakeDb>,
+        sender,
+      );
+      assert.strictEqual(await service.notifyNextTurn('a1'), 0);
+      assert.strictEqual(sent.length, 0);
+    });
+
+    test('does nothing when push is off', async () => {
+      const db = finished({});
+      assert.strictEqual(await new PushService(null, db).notifyNextTurn('a1'), 0);
+      assert.strictEqual(db.calls.length, 0);
+    });
+  });
+
   describe('notifyRewardRequested', () => {
     test('tells every parent what the child asks for, the price and what is left', async () => {
       const db = fakeDb([

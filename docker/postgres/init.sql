@@ -208,6 +208,7 @@ CREATE TABLE IF NOT EXISTS task_assignments (
   status VARCHAR(50) DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'overdue', 'expired')),
   reminder_sent_at TIMESTAMP WITH TIME ZONE, -- Added in migration 052: "due" push reminder sent
   submitted_at TIMESTAMP WITH TIME ZONE, -- Added in migration 057: sent to a parent for approval
+  next_turn_notified_at TIMESTAMP WITH TIME ZONE, -- Added in migration 062: "din tur neste gang" push sent
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
