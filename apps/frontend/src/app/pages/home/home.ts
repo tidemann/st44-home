@@ -533,7 +533,9 @@ export class Home implements OnInit {
     const last = a.dueDate ?? a.date;
     if (last < this.today) return $localize`:@@home.myOverdueMeta:forfalt ${dayWord(last)}:day:`;
     // Every-other-week and monthly chores stay open 7 days (ST-3467)
-    return a.dueDate ? $localize`:@@home.myDeadlineMeta:frist ${dayWord(last)}:day:` : dayWord(a.date);
+    return a.dueDate
+      ? $localize`:@@home.myDeadlineMeta:frist ${dayWord(last)}:day:`
+      : dayWord(a.date);
   }
 
   /** «Gjort 14.10» */

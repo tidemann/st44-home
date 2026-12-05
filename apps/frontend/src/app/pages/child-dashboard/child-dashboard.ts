@@ -313,9 +313,10 @@ export class ChildDashboardComponent implements OnInit {
         this.dashboardService.getMyTasks(isoDay(-7)),
       ]);
       this.overdueTasks.set(
-        [...weekAgo.tasks.filter((t) => t.dueDate), ...yesterday.tasks.filter((t) => !t.dueDate)].filter(
-          (t) => t.status === 'pending',
-        ),
+        [
+          ...weekAgo.tasks.filter((t) => t.dueDate),
+          ...yesterday.tasks.filter((t) => !t.dueDate),
+        ].filter((t) => t.status === 'pending'),
       );
     } catch (err) {
       console.error('Failed to load overdue tasks:', err);

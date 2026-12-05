@@ -57,7 +57,10 @@ export class HouseholdDayService {
       // A forgotten week, or 7-day chore, is «Forfalt» for one day, the day after its «Frist»
       overdue: past.assignments
         .filter((a) => a.status === 'pending' && a.date < todayKey)
-        .filter((a) => (a.dueDate ?? a.date) === yesterday || (a.ruleType !== 'weekly_rotation' && !a.dueDate))
+        .filter(
+          (a) =>
+            (a.dueDate ?? a.date) === yesterday || (a.ruleType !== 'weekly_rotation' && !a.dueDate),
+        )
         .sort((a, b) => a.date.localeCompare(b.date)),
     };
   }
