@@ -42,12 +42,56 @@
     <!-- One stack on the phone; from 1024 px two: left today beside done today (desktop A) -->
     <div class="cols">
       <div class="col">
-        @if (overdueTasks().length > 0) {
+        <!-- «Mine oppgaver» (ST-3442 drawing 2): the parent's own chores today, at the top and
+             only when there are some. «Ferdig» where the children's rows have «Minn på», no points.
+             These rows are left out of the groups below -->
+        @if (hasMine()) {
+          <app-group-label i18n-label="@@home.mineGroup" label="Mine oppgaver" />
+          @for (t of myTurns(); track t.taskId) {
+            <app-chore-row
+              [turn]="true"
+              [title]="t.name"
+              i18n-metaStrong="@@home.myTurn"
+              metaStrong="Din tur"
+              [meta]="myTurnMeta(t)"
+              [checkable]="true"
+              [busy]="completingId() === t.assignmentId"
+              (check)="onCompleteMine(t.assignmentId!)"
+            >
+              <ng-container
+                ngProjectAs="[row-action]"
+                *ngTemplateOutlet="doneAction; context: { $implicit: t.assignmentId, title: t.name }"
+              />
+            </app-chore-row>
+          }
+          @for (task of myOpen(); track task.id) {
+            <app-chore-row
+              [title]="task.title"
+              [meta]="myMeta(task)"
+              [overdue]="task.date < today"
+              [checkable]="true"
+              [busy]="completingId() === task.id"
+              [note]="subtaskNote(task)"
+              (check)="onCompleteMine(task.id)"
+            >
+              <ng-container
+                ngProjectAs="[row-action]"
+                *ngTemplateOutlet="doneAction; context: { $implicit: task.id, title: task.title }"
+              />
+            </app-chore-row>
+          }
+          @for (task of myDone(); track task.id) {
+            <app-chore-row [title]="task.title" [meta]="myDoneMeta(task)" [done]="true" />
+          }
+        }
+
+        @if (otherOverdue().length > 0) {
           <app-group-label i18n-label="@@home.overdue" label="Forfalt" [overdue]="true" />
-          @for (task of shown('overdue', overdueTasks()); track task.id) {
+          @for (task of shown('overdue', otherOverdue()); track task.id) {
             <app-chore-row
               [title]="task.title"
               [meta]="rowMeta(task, true)"
+              [adultName]="adultName(task)"
               [overdue]="true"
               [points]="remindable(task) ? '' : pointsText(task)"
               [checkable]="true"
@@ -64,15 +108,15 @@
             </app-chore-row>
           }
           <ng-container
-            *ngTemplateOutlet="showMore; context: { group: 'overdue', tasks: overdueTasks() }"
+            *ngTemplateOutlet="showMore; context: { group: 'overdue', tasks: otherOverdue() }"
           />
         }
 
         <!-- «Etter tur» (ST-2180, drawn on ST-2169 and approved): under «Forfalt», as on
              «Oppgaver». Title and points on line 1; who has the turn and «Minn på» on line 2 -->
-        @if (turnRows().length > 0) {
+        @if (otherTurnRows().length > 0) {
           <app-group-label i18n-label="@@home.nextInLineGroup" label="Etter tur" />
-          @for (row of shown('turns', turnRows()); track row.turn.taskId) {
+          @for (row of shown('turns', otherTurnRows()); track row.turn.taskId) {
             <app-chore-row
               [turn]="true"
               [title]="row.turn.name"
@@ -93,7 +137,7 @@
             </app-chore-row>
           }
           <ng-container
-            *ngTemplateOutlet="showMore; context: { group: 'turns', tasks: turnRows() }"
+            *ngTemplateOutlet="showMore; context: { group: 'turns', tasks: otherTurnRows() }"
           />
         }
 
@@ -102,11 +146,12 @@
           label="Igjen i dag"
           [right]="leftToday()"
         />
-        @if (hasTodayTasks()) {
-          @for (task of shown('today', todayTasks()); track task.id) {
+        @if (otherToday().length > 0) {
+          @for (task of shown('today', otherToday()); track task.id) {
             <app-chore-row
               [title]="task.title"
               [meta]="rowMeta(task)"
+              [adultName]="adultName(task)"
               [note]="reminderNote(task) ?? subtaskNote(task)"
               [points]="remindable(task) ? '' : pointsText(task)"
               [checkable]="true"
@@ -123,7 +168,7 @@
             </app-chore-row>
           }
           <ng-container
-            *ngTemplateOutlet="showMore; context: { group: 'today', tasks: todayTasks() }"
+            *ngTemplateOutlet="showMore; context: { group: 'today', tasks: otherToday() }"
           />
         } @else {
           <div class="empty" role="status">
@@ -148,12 +193,13 @@
         <!-- Desktop A only: the right column opens with what is done today -->
         @if (desktop()) {
           <app-group-label i18n-label="@@home.doneToday" label="Gjort i dag" />
-          @for (task of shown('done', doneToday()); track task.id) {
+          @for (task of shown('done', otherDone()); track task.id) {
             <app-chore-row
               [title]="task.title"
               [meta]="doneMeta(task)"
+              [adultName]="adultName(task)"
               [done]="true"
-              [points]="task.points !== null && task.points !== undefined ? '+' + task.points : ''"
+              [points]="task.points != null && !task.childIsAdult ? '+' + task.points : ''"
               [openable]="true"
               (open)="onEditTask(task.id)"
             />
@@ -167,7 +213,7 @@
             />
           }
           <ng-container
-            *ngTemplateOutlet="showMore; context: { group: 'done', tasks: doneToday() }"
+            *ngTemplateOutlet="showMore; context: { group: 'done', tasks: otherDone() }"
           />
         }
 
@@ -182,6 +228,7 @@
             <app-chore-row
               [title]="task.title"
               [meta]="upcomingMeta(task)"
+              [adultName]="adultName(task)"
               [points]="pointsText(task)"
               [openable]="true"
               (open)="onEditTask(task.id)"
@@ -241,6 +288,23 @@
         }
       </button>
     }
+  </ng-template>
+
+  <!-- «Ferdig» on the parent's own rows in «Mine oppgaver» (ST-3442 drawing 2) -->
+  <ng-template #doneAction let-id let-title="title">
+    <button
+      row-action
+      type="button"
+      class="rbtn"
+      [class.rbtn-sending]="completingId() === id"
+      [attr.aria-busy]="completingId() === id ? true : null"
+      [disabled]="completingId() === id"
+      [attr.aria-label]="doneLabel(title)"
+      (click)="onCompleteMine(id)"
+      i18n="@@home.doneButton"
+    >
+      Ferdig
+    </button>
   </ng-template>
 
   <!-- After the first 10 chores in a group: «Vis flere» shows the rest (ST-954) -->
