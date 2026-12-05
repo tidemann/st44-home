@@ -41,7 +41,8 @@ VALUES
   ('052', 'create_push_subscriptions', NOW()),
   ('053', 'reapply_single_task_and_expired_checks', NOW()),
   ('054', 'add_redemption_decision', NOW()),
-  ('064', 'record_missing_migration_versions', NOW())
+  ('064', 'record_missing_migration_versions', NOW()),
+  ('065', 'monthly_rule_type', NOW())
 ON CONFLICT (version) DO NOTHING;
 
 -- Users table for authentication (supports email/password and OAuth)
@@ -159,8 +160,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   name VARCHAR(255) NOT NULL,
   description TEXT,
   points INTEGER DEFAULT 10,
-  rule_type VARCHAR(50) NOT NULL CHECK (rule_type IN ('weekly_rotation', 'repeating', 'daily', 'single', 'next_in_line')),
-  rule_config JSONB, -- weekly_rotation: dueDay 0-6 (0 = Sunday), migration 060
+  rule_type VARCHAR(50) NOT NULL CHECK (rule_type IN ('weekly_rotation', 'repeating', 'daily', 'single', 'next_in_line', 'monthly')),
+  rule_config JSONB, -- weekly_rotation: dueDay 0-6 (0 = Sunday), migration 060; repeating: intervalWeeks/startWeek, monthly: dayOfMonth/startMonth (065)
   deadline TIMESTAMP WITH TIME ZONE,
   active BOOLEAN NOT NULL DEFAULT true,
   scan_code VARCHAR(16), -- Added in migration 058: code in the «Etter tur» QR/NFC link

@@ -59,7 +59,7 @@ async function listHouseholdsWithRecurringTasks(): Promise<string[]> {
   const result = await db.query<{ household_id: string }>(
     `SELECT DISTINCT household_id
      FROM tasks
-     WHERE active = true AND rule_type IN ('daily', 'repeating', 'weekly_rotation')`,
+     WHERE active = true AND rule_type IN ('daily', 'repeating', 'weekly_rotation', 'monthly')`,
   );
   return result.rows.map((row) => row.household_id);
 }

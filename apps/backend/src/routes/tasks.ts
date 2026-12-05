@@ -26,6 +26,7 @@ import { todayInTimeZone, DAYS_AHEAD } from '../services/assignment-scheduler.js
 import { generateAssignments } from '../services/assignment-generator.js';
 import { addWeeks, mondayOf, toIsoDate } from '../services/rotation.js';
 import { giveTurnTo, syncTurn, withNewScanCode } from '../services/turns.js';
+import { monthlyDay } from '../services/recurrence.js';
 import type { PoolClient } from 'pg';
 import { loadTaskSubtasks, saveSubtasks } from '../services/subtasks.js';
 import { withTransaction } from '../utils/index.js';
@@ -44,7 +45,7 @@ interface CreateTaskRequest {
     name: string;
     description?: string;
     points?: number;
-    ruleType: 'weekly_rotation' | 'repeating' | 'daily' | 'next_in_line';
+    ruleType: 'weekly_rotation' | 'repeating' | 'daily' | 'next_in_line' | 'monthly';
     ruleConfig?: {
       rotationType?: 'odd_even_week' | 'alternating';
       repeatDays?: number[];
@@ -92,6 +93,10 @@ type NormalizedRuleConfig = {
   rotationStart?: string;
   dueDay?: number;
   deadline?: string;
+  intervalWeeks?: number;
+  startWeek?: string;
+  dayOfMonth?: number;
+  startMonth?: string;
 } | null;
 
 function normalizeRuleConfig(ruleConfig: unknown): NormalizedRuleConfig | undefined {
@@ -134,6 +139,18 @@ function normalizeRuleConfig(ruleConfig: unknown): NormalizedRuleConfig | undefi
   if (typeof obj.dueDay === 'number') {
     normalized.dueDay = obj.dueDay;
   }
+  if (typeof obj.intervalWeeks === 'number') {
+    normalized.intervalWeeks = obj.intervalWeeks;
+  }
+  if (typeof obj.startWeek === 'string') {
+    normalized.startWeek = obj.startWeek;
+  }
+  if (typeof obj.dayOfMonth === 'number') {
+    normalized.dayOfMonth = obj.dayOfMonth;
+  }
+  if (typeof obj.startMonth === 'string') {
+    normalized.startMonth = obj.startMonth;
+  }
 
   return normalized;
 }
@@ -152,6 +169,110 @@ function withRotationStartForCreate(ruleType: string, config: NormalizedRuleConf
   const withDueDay = { ...config, dueDay: config?.dueDay ?? 0 };
   if (withDueDay.rotationType !== 'alternating') return withDueDay;
   return { ...withDueDay, rotationStart: withDueDay.rotationStart ?? osloMonday() };
+}
+
+/** The month (YYYY-MM) of a monthly chore's first day on or after today (ST-3467) */
+function firstMonth(dayOfMonth: number): string {
+  const today = todayInTimeZone(new Date());
+  const year = today.getUTCFullYear();
+  const month = today.getUTCMonth();
+  const passed = today.getUTCDate() > monthlyDay(year, month, dayOfMonth);
+  return toIsoDate(new Date(Date.UTC(year, month + (passed ? 1 : 0), 1))).slice(0, 7);
+}
+
+/**
+ * The rhythm fields the server owns (ST-3467): a monthly chore's turns count from the month of
+ * its first day, kept while the date stays the same; an every-week chore has no start week.
+ */
+function withRhythm(
+  ruleType: string,
+  config: NormalizedRuleConfig | undefined,
+  stored?: NormalizedRuleConfig,
+): NormalizedRuleConfig | undefined {
+  if (!config) return config;
+  const rest = { ...config };
+  delete rest.startMonth;
+  if (ruleType === 'monthly' && rest.dayOfMonth !== undefined) {
+    const startMonth =
+      stored?.dayOfMonth === rest.dayOfMonth && stored.startMonth
+        ? stored.startMonth
+        : firstMonth(rest.dayOfMonth);
+    return { ...rest, startMonth };
+  }
+  if (ruleType === 'repeating' && (rest.intervalWeeks ?? 1) === 1) {
+    delete rest.startWeek;
+    delete rest.intervalWeeks;
+  }
+  return rest;
+}
+
+/** Whether a repeating or monthly chore's days or people changed, so its open rows are made again */
+function rhythmChanged(
+  storedType: string,
+  stored: NormalizedRuleConfig | undefined,
+  ruleType: string,
+  sent: NormalizedRuleConfig | undefined,
+) {
+  const key = (type: string, c: NormalizedRuleConfig | undefined) =>
+    JSON.stringify([
+      type,
+      [...(c?.repeatDays ?? [])].sort(),
+      c?.intervalWeeks ?? 1,
+      c?.startWeek ?? null,
+      c?.dayOfMonth ?? null,
+      c?.assignedChildren ?? [],
+    ]);
+  return key(storedType, stored) !== key(ruleType, sent);
+}
+
+/** A chore with a 7-day window (ST-3467): every other week or every month */
+function isWindowChore(ruleType: string, config: NormalizedRuleConfig | undefined) {
+  return ruleType === 'monthly' || (ruleType === 'repeating' && config?.intervalWeeks === 2);
+}
+
+/**
+ * Makes one repeating or monthly chore's rows. Every other week starting «Denne uken» also makes
+ * this week's passed days, so the chore shows at once (decision 7, ST-3467).
+ */
+async function generateRhythm(
+  householdId: string,
+  taskId: string,
+  ruleType: string,
+  config: NormalizedRuleConfig | undefined,
+) {
+  const today = todayInTimeZone(new Date());
+  const monday = mondayOf(today);
+  const fromMonday =
+    ruleType === 'repeating' &&
+    config?.intervalWeeks === 2 &&
+    config.startWeek === toIsoDate(monday);
+  const start = fromMonday ? monday : today;
+  const passedDays = Math.round((today.getTime() - start.getTime()) / (24 * 60 * 60 * 1000));
+  const result = await generateAssignments(householdId, start, DAYS_AHEAD + passedDays, taskId);
+  if (result.errors.length > 0) {
+    throw new Error(`Generating the chore failed: ${result.errors.join('; ')}`);
+  }
+}
+
+/**
+ * A changed rhythm (ST-3467): the chore's open rows from today are made again. Done and sent
+ * rows, and rows with ticked sub-tasks, are not touched.
+ */
+async function regenerateRhythm(
+  householdId: string,
+  taskId: string,
+  ruleType: string,
+  config: NormalizedRuleConfig | undefined,
+) {
+  await db.query(
+    `DELETE FROM task_assignments ta
+     WHERE ta.household_id = $1 AND ta.task_id = $2 AND ta.date >= $3 AND ta.status = 'pending'
+       AND ta.submitted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM assignment_subtask_states s WHERE s.assignment_id = ta.id)
+       AND NOT EXISTS (SELECT 1 FROM task_completions c WHERE c.task_assignment_id = ta.id)`,
+    [householdId, taskId, toIsoDate(todayInTimeZone(new Date()))],
+  );
+  await generateRhythm(householdId, taskId, ruleType, config);
 }
 
 /**
@@ -277,6 +398,32 @@ function validateTaskData(
       }
 
       // Assigned children optional for now (TODO: make required when child assignment is implemented)
+
+      // Every other week counts from the Monday of its first week (ST-3467)
+      if (config.intervalWeeks !== undefined && ![1, 2].includes(config.intervalWeeks)) {
+        errors.push('intervalWeeks must be 1 or 2');
+      }
+      if (
+        config.intervalWeeks === 2 &&
+        (!config.startWeek ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(config.startWeek) ||
+          new Date(`${config.startWeek}T00:00:00Z`).getUTCDay() !== 1)
+      ) {
+        errors.push(
+          'startWeek (the Monday of the first week, YYYY-MM-DD) required every other week',
+        );
+      }
+    }
+
+    if (data.ruleType === 'monthly') {
+      if (
+        config.dayOfMonth === undefined ||
+        !Number.isInteger(config.dayOfMonth) ||
+        config.dayOfMonth < 1 ||
+        config.dayOfMonth > 31
+      ) {
+        errors.push('dayOfMonth (1-31) required for monthly tasks');
+      }
     }
 
     if (data.ruleType === 'daily') {
@@ -334,9 +481,9 @@ async function createTask(request: FastifyRequest<CreateTaskRequest>, reply: Fas
     // A chore with sub-tasks is worth their sum (ST-2074)
     const points =
       subtasks.length > 0 ? subtasks.reduce((sum, s) => sum + s.points, 0) : validatedData.points;
-    const normalizedRuleConfig = withRotationStartForCreate(
+    const normalizedRuleConfig = withRhythm(
       ruleType,
-      normalizeRuleConfig(ruleConfig),
+      withRotationStartForCreate(ruleType, normalizeRuleConfig(ruleConfig)),
     );
 
     // Validate task data based on rule type
@@ -396,6 +543,14 @@ async function createTask(request: FastifyRequest<CreateTaskRequest>, reply: Fas
           ...(normalizedRuleConfig.dueDay !== undefined && {
             dueDay: normalizedRuleConfig.dueDay,
           }),
+          ...(normalizedRuleConfig.intervalWeeks !== undefined && {
+            intervalWeeks: normalizedRuleConfig.intervalWeeks,
+          }),
+          ...(normalizedRuleConfig.startWeek && { startWeek: normalizedRuleConfig.startWeek }),
+          ...(normalizedRuleConfig.dayOfMonth !== undefined && {
+            dayOfMonth: normalizedRuleConfig.dayOfMonth,
+          }),
+          ...(normalizedRuleConfig.startMonth && { startMonth: normalizedRuleConfig.startMonth }),
         }
       : null;
 
@@ -454,7 +609,13 @@ async function createTask(request: FastifyRequest<CreateTaskRequest>, reply: Fas
     }
 
     // A new recurring chore gets its chores at once, so today's child sees it today (ST-2036)
-    if (ruleType !== 'single' && ruleType !== 'next_in_line') {
+    if (ruleType === 'repeating' || ruleType === 'monthly') {
+      try {
+        await generateRhythm(householdId, createdTask.id, ruleType, normalizedRuleConfig);
+      } catch (error) {
+        request.log.error(error, 'Generating chores for new task failed');
+      }
+    } else if (ruleType !== 'single' && ruleType !== 'next_in_line') {
       const generated = await generateAssignments(
         householdId,
         todayInTimeZone(new Date()),
@@ -675,6 +836,21 @@ async function updateTask(request: FastifyRequest<UpdateTaskRequest>, reply: Fas
       }
     }
 
+    // Every other week and every month (ST-3467): a changed rhythm makes the open rows again
+    let rhythmNeedsRegenerating = false;
+    const beforeRow = before.rows[0];
+    if (normalizedRuleConfig && beforeRow) {
+      const newRuleType = ruleType ?? beforeRow.rule_type;
+      const storedConfig = normalizeRuleConfig(beforeRow.rule_config) ?? undefined;
+      normalizedRuleConfig = withRhythm(newRuleType, normalizedRuleConfig, storedConfig);
+      // Every-week chores keep today's behaviour; only a window chore, before or after, is made again
+      rhythmNeedsRegenerating =
+        (newRuleType === 'repeating' || newRuleType === 'monthly') &&
+        (isWindowChore(newRuleType, normalizedRuleConfig) ||
+          isWindowChore(beforeRow.rule_type, storedConfig)) &&
+        rhythmChanged(beforeRow.rule_type, storedConfig, newRuleType, normalizedRuleConfig);
+    }
+
     // Validate assigned children if provided
     if (
       normalizedRuleConfig?.assignedChildren &&
@@ -799,9 +975,12 @@ async function updateTask(request: FastifyRequest<UpdateTaskRequest>, reply: Fas
 
     // If assignedChildren was updated, update or create today's pending assignment
     // Not for weekly chores: their one row a week sits on the deadline day (ST-2143)
+    // Nor for every other week and every month: today may not be one of their days (ST-3467)
     if (
       !isTurns &&
       task.rule_type !== 'weekly_rotation' &&
+      !isWindowChore(task.rule_type, normalizedRuleConfig ?? undefined) &&
+      !rhythmNeedsRegenerating &&
       normalizedRuleConfig?.assignedChildren !== undefined
     ) {
       const today = new Date().toISOString().split('T')[0];
@@ -848,6 +1027,13 @@ async function updateTask(request: FastifyRequest<UpdateTaskRequest>, reply: Fas
       await moveWeeklyDueDay(householdId, taskId, normalizedRuleConfig?.dueDay ?? 0);
     } else if (rotationNeedsRegenerating) {
       await regenerateRotationFromNextWeek(householdId, taskId);
+    } else if (rhythmNeedsRegenerating) {
+      await regenerateRhythm(
+        householdId,
+        taskId,
+        task.rule_type,
+        normalizedRuleConfig ?? undefined,
+      );
     }
 
     const saved = await loadTaskSubtasks(db, [taskId]);

@@ -1,6 +1,7 @@
 import { db } from '../database.js';
 import { alternatingChild, oddEvenChild, parseIsoDate } from './rotation.js';
 import type { PoolClient } from '../types/database.js';
+import { choreWeekIndex, isMonthlyDate, monthsFrom } from './recurrence.js';
 
 export interface AssignmentGenerationResult {
   created: number;
@@ -17,7 +18,7 @@ interface Task {
   id: string;
   household_id: string;
   name: string;
-  rule_type: 'weekly_rotation' | 'repeating' | 'daily';
+  rule_type: 'weekly_rotation' | 'repeating' | 'daily' | 'monthly';
   rule_config: RuleConfig;
 }
 
@@ -29,7 +30,18 @@ interface RuleConfig {
   rotationStart?: string;
   /** Weekly rotation: the day the chore is due, 0=Sunday ... 6=Saturday; missing means Sunday */
   dueDay?: number;
+  /** Repeating: 1 = every week (also when missing), 2 = every other week (ST-3467) */
+  intervalWeeks?: number;
+  /** Repeating every other week: Monday (YYYY-MM-DD) of the first week with the chore */
+  startWeek?: string;
+  /** Monthly: the date 1-31; a shorter month uses its last day */
+  dayOfMonth?: number;
+  /** Monthly: the month (YYYY-MM) assignedChildren[0] has the chore */
+  startMonth?: string;
 }
+
+/** Monthly turns count from here when a chore has no startMonth of its own */
+const MONTHLY_ANCHOR = '2024-01';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -58,12 +70,14 @@ interface PendingAssignment {
  * @param householdId - UUID of the household
  * @param startDate - First date to generate assignments for
  * @param days - Number of days to generate (1-365)
+ * @param taskId - Only this chore (a new every-other-week chore fills in this week's passed days)
  * @returns Result with created/skipped counts and any errors
  */
 export async function generateAssignments(
   householdId: string,
   startDate: Date,
   days: number,
+  taskId?: string,
 ): Promise<AssignmentGenerationResult> {
   const result: AssignmentGenerationResult = {
     created: 0,
@@ -93,9 +107,10 @@ export async function generateAssignments(
       `SELECT id, household_id, name, rule_type, rule_config
        FROM tasks
        WHERE household_id = $1 AND active = true
-         AND rule_type IN ('daily', 'repeating', 'weekly_rotation')
+         AND rule_type IN ('daily', 'repeating', 'weekly_rotation', 'monthly')
+         AND ($2::uuid IS NULL OR id = $2::uuid)
        ORDER BY name`,
-      [householdId],
+      [householdId, taskId ?? null],
     );
 
     const tasks: Task[] = tasksResult.rows.map((row) => ({
@@ -272,6 +287,10 @@ async function generateAssignmentsForTask(
       assignments.push(...generateRepeatingAssignments(task, dates, householdId));
       break;
 
+    case 'monthly':
+      assignments.push(...generateMonthlyAssignments(task, dates, householdId));
+      break;
+
     case 'weekly_rotation':
       assignments.push(
         ...(await generateWeeklyRotationAssignments(task, dates, householdId, client)),
@@ -304,7 +323,8 @@ function generateDailyAssignments(
 }
 
 /**
- * Repeating rule: Check repeatDays array, rotate children per occurrence
+ * Repeating rule: Check repeatDays array, rotate children per occurrence. Every other week
+ * (ST-3467) makes rows only in the chore's weeks, and the turns count only those weeks.
  */
 function generateRepeatingAssignments(
   task: Task,
@@ -322,14 +342,19 @@ function generateRepeatingAssignments(
     throw new Error('repeatDays is required for repeating tasks');
   }
 
+  const intervalWeeks = task.rule_config.intervalWeeks ?? 1;
+  const startWeek = task.rule_config.startWeek;
+
   for (const date of dates) {
     const dayOfWeek = date.getUTCDay(); // 0=Sunday, 6=Saturday (use UTC)
     const positionInWeek = repeatDays.indexOf(dayOfWeek);
 
     if (positionInWeek === -1) continue;
 
-    // Occurrence number since the anchor week, so rotation does not depend on the run date
-    const occurrence = weeksSinceAnchor(date) * repeatDays.length + positionInWeek;
+    // The chore's week number from a fixed start, so rotation does not depend on the run date
+    const week = choreWeekIndex(date, intervalWeeks, startWeek);
+    if (week === null) continue;
+    const occurrence = week * repeatDays.length + positionInWeek;
 
     assignments.push({
       task_id: task.id,
@@ -340,6 +365,32 @@ function generateRepeatingAssignments(
   }
 
   return assignments;
+}
+
+/**
+ * Monthly rule (ST-3467): one row a month on dayOfMonth, or on the last day of a shorter
+ * month. One person a month, counted from startMonth.
+ */
+function generateMonthlyAssignments(
+  task: Task,
+  dates: Date[],
+  householdId: string,
+): PendingAssignment[] {
+  const dayOfMonth = task.rule_config.dayOfMonth;
+  if (dayOfMonth === undefined) {
+    throw new Error('dayOfMonth is required for monthly tasks');
+  }
+  const assignedChildren = task.rule_config.assignedChildren || [];
+  const startMonth = task.rule_config.startMonth ?? MONTHLY_ANCHOR;
+
+  return dates
+    .filter((date) => isMonthlyDate(date, dayOfMonth))
+    .map((date) => ({
+      task_id: task.id,
+      child_id: pickChild(assignedChildren, monthsFrom(startMonth, date)),
+      date: formatDate(date),
+      household_id: householdId,
+    }));
 }
 
 /**
@@ -456,6 +507,22 @@ export function readRuleConfig(raw: unknown): RuleConfig {
   }
   if (Number.isInteger(obj.dueDay) && (obj.dueDay as number) >= 0 && (obj.dueDay as number) <= 6) {
     config.dueDay = obj.dueDay as number;
+  }
+  if (obj.intervalWeeks === 1 || obj.intervalWeeks === 2) {
+    config.intervalWeeks = obj.intervalWeeks;
+  }
+  if (typeof obj.startWeek === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(obj.startWeek)) {
+    config.startWeek = obj.startWeek;
+  }
+  if (
+    Number.isInteger(obj.dayOfMonth) &&
+    (obj.dayOfMonth as number) >= 1 &&
+    (obj.dayOfMonth as number) <= 31
+  ) {
+    config.dayOfMonth = obj.dayOfMonth as number;
+  }
+  if (typeof obj.startMonth === 'string' && /^\d{4}-\d{2}$/.test(obj.startMonth)) {
+    config.startMonth = obj.startMonth;
   }
   return config;
 }

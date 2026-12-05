@@ -14,6 +14,7 @@ export const TaskRuleTypeSchema = z.enum([
   'weekly_rotation',
   'single',
   'next_in_line',
+  'monthly',
 ]);
 
 export type TaskRuleType = z.infer<typeof TaskRuleTypeSchema>;
@@ -44,6 +45,24 @@ export const TaskRuleConfigSchema = z
     // For weekly_rotation: the day of the week the chore is due (0=Sunday, 6=Saturday).
     // Missing means Sunday (ST-2143).
     dueDay: z.number().int().min(0).max(6).optional(),
+
+    // For repeating: 1 = every week (also when missing), 2 = every other week (ST-3467)
+    intervalWeeks: z.number().int().min(1).max(2).optional(),
+
+    // For repeating every other week: Monday (YYYY-MM-DD) of the first week with the chore
+    startWeek: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .optional(),
+
+    // For monthly: the date (1-31); a shorter month uses its last day (ST-3467)
+    dayOfMonth: z.number().int().min(1).max(31).optional(),
+
+    // For monthly: the month (YYYY-MM) the first in assignedChildren has the chore. Set by the server.
+    startMonth: z
+      .string()
+      .regex(/^\d{4}-\d{2}$/)
+      .optional(),
 
     // For single tasks: optional deadline
     deadline: z.string().datetime().optional(),
