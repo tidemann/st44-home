@@ -19,7 +19,7 @@ export function newestMigrationVersion(dir: URL | string = MIGRATIONS_DIR): stri
   const versions = files
     .filter((file) => /^\d+_.+\.sql$/.test(file))
     .map((file) => file.split('_')[0])
-    .sort();
+    .sort((a, b) => Number(a) - Number(b));
   return versions.at(-1) ?? null;
 }
 

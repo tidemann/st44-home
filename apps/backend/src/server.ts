@@ -26,7 +26,7 @@ import { requestIdPlugin } from './middleware/request-id.js';
 import { requestLoggerPlugin, getRequestContext } from './middleware/request-logger.js';
 import { connectRedis, isRedisReady, disconnectRedis } from './core/redis.js';
 import { initI18n, createI18nHook } from './core/i18n.js';
-import { missingLatestMigration } from './core/schema-version.js';
+import { missingLatestMigration, newestMigrationVersion } from './core/schema-version.js';
 import { startAssignmentScheduler } from './services/assignment-scheduler.js';
 import { pushService, startReminderScheduler } from './services/push.service.js';
 
@@ -306,6 +306,12 @@ async function buildApp() {
     },
   );
 
+  // Without the migration files the newest-migration check below cannot run
+  const newestMigration = newestMigrationVersion();
+  if (newestMigration === null) {
+    fastify.log.warn('No migration files found: /health/database cannot check the schema version');
+  }
+
   // Database health check with schema validation
   fastify.get('/health/database', async (request, reply) => {
     const healthCheck = {
@@ -355,16 +361,22 @@ async function buildApp() {
           healthCheck.migrations.warning = `Expected ${expectedCount} migrations, only ${healthCheck.migrations.count} applied`;
           healthCheck.status = 'degraded';
         }
+      } catch (error) {
+        healthCheck.migrations.warning = 'schema_migrations table not found';
+        healthCheck.status = 'degraded';
+      }
 
-        // A half-applied schema must fail the deploy, which reads this endpoint (ST-3456)
-        const missing = await missingLatestMigration(pool);
+      // A half-applied schema must fail the deploy, which reads this endpoint (ST-3456).
+      // An error here is unhealthy too: a 200 would let the deploy pass.
+      try {
+        const missing = await missingLatestMigration(pool, newestMigration);
         if (missing) {
           healthCheck.migrations.warning = `Newest migration ${missing} is not in schema_migrations`;
           healthCheck.status = 'unhealthy';
         }
       } catch (error) {
-        healthCheck.migrations.warning = 'schema_migrations table not found';
-        healthCheck.status = 'degraded';
+        healthCheck.migrations.warning = 'Could not check the newest migration';
+        healthCheck.status = 'unhealthy';
       }
 
       // Check critical tables exist

@@ -124,4 +124,32 @@ describe('GET /health/database', () => {
     assert.strictEqual(response.statusCode, 200, response.body);
     assert.strictEqual(JSON.parse(response.body).status, 'healthy');
   });
+
+  test('is 503 while the newest migration row is missing', async () => {
+    const newest = newestMigrationVersion();
+    const pool = new pg.Pool({
+      host: process.env.TEST_DB_HOST || process.env.DB_HOST || 'localhost',
+      port: parseInt(process.env.TEST_DB_PORT || '55432'),
+      database: process.env.TEST_DB_NAME || 'st44_test',
+      user: process.env.TEST_DB_USER || process.env.DB_USER || 'postgres',
+      password: process.env.TEST_DB_PASSWORD || process.env.DB_PASSWORD || 'postgres',
+    });
+    const { rows } = await pool.query(
+      'DELETE FROM schema_migrations WHERE version = $1 RETURNING name, applied_at',
+      [newest],
+    );
+    try {
+      const response = await app.inject({ method: 'GET', url: '/health/database' });
+      assert.strictEqual(response.statusCode, 503, response.body);
+      assert.match(JSON.parse(response.body).migrations.warning, new RegExp(`${newest}`));
+    } finally {
+      for (const row of rows) {
+        await pool.query(
+          'INSERT INTO schema_migrations (version, name, applied_at) VALUES ($1, $2, $3)',
+          [newest, row.name, row.applied_at],
+        );
+      }
+      await pool.end();
+    }
+  });
 });
