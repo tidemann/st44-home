@@ -25,8 +25,12 @@ describe('Home', () => {
     updateTask: ReturnType<typeof vi.fn>;
     deleteTask: ReturnType<typeof vi.fn>;
     createTask: ReturnType<typeof vi.fn>;
+    uncompleteTask: ReturnType<typeof vi.fn>;
   };
-  let mockChildrenService: { listChildren: ReturnType<typeof vi.fn> };
+  let mockChildrenService: {
+    listChildren: ReturnType<typeof vi.fn>;
+    listAssignees: ReturnType<typeof vi.fn>;
+  };
   let mockAuthService: {
     currentUser: ReturnType<typeof vi.fn>;
     hasRole: ReturnType<typeof vi.fn>;
@@ -54,8 +58,9 @@ describe('Home', () => {
       updateTask: vi.fn(),
       deleteTask: vi.fn(),
       createTask: vi.fn(),
+      uncompleteTask: vi.fn(),
     };
-    mockChildrenService = { listChildren: vi.fn() };
+    mockChildrenService = { listChildren: vi.fn(), listAssignees: vi.fn() };
     mockAuthService = {
       currentUser: vi.fn().mockReturnValue({ id: '1', email: 'test@example.com' }),
       hasRole: vi.fn().mockReturnValue(false),
@@ -74,6 +79,7 @@ describe('Home', () => {
       { id: 'household-1', name: 'Test Household', createdAt: new Date().toISOString() },
     ]);
     mockChildrenService.listChildren.mockResolvedValue([]);
+    mockChildrenService.listAssignees.mockResolvedValue([]);
     mockTaskService.getHouseholdAssignments.mockReturnValue(of([]));
 
     mockHouseholdStore = {
@@ -160,7 +166,7 @@ describe('Home', () => {
       await component.ngOnInit();
 
       expect(mockHouseholdService.listHouseholds).toHaveBeenCalled();
-      expect(mockChildrenService.listChildren).toHaveBeenCalledWith('household-1');
+      expect(mockChildrenService.listAssignees).toHaveBeenCalledWith('household-1');
       expect(mockDay.load).toHaveBeenCalledWith('household-1');
       expect(mockHouseholdService.getHouseholdMembers).toHaveBeenCalledWith('household-1');
       expect(component['loading']()).toBe(false);
@@ -593,6 +599,117 @@ describe('Home', () => {
       const el = await render([turn(1)]);
       el.querySelector<HTMLButtonElement>('.row.turn .rowtext-btn')!.click();
       expect(component['turnPopup']()?.taskId).toBe('t-1');
+    });
+  });
+
+  describe('Parent chores (ST-3442)', () => {
+    const kari = '00000000-0000-4000-8000-0000000000c1';
+    const ola = '00000000-0000-4000-8000-0000000000c2';
+    const emma = '00000000-0000-4000-8000-0000000000c3';
+    const assignees = [
+      { id: emma, householdId: 'household-1', name: 'Emma', birthYear: 2016, isAdult: false },
+      { id: kari, householdId: 'household-1', name: 'Kari', userId: '1', isAdult: true },
+      { id: ola, householdId: 'household-1', name: 'Ola', userId: '2', isAdult: true },
+    ];
+    const today = new Date().toISOString().slice(0, 10);
+    const chore = (id: string, childId: string, childName: string, points: number) =>
+      ({
+        id,
+        title: `Oppgave ${id}`,
+        childId,
+        childName,
+        childIsAdult: childId !== emma,
+        status: 'pending',
+        date: today,
+        points,
+      }) as Assignment;
+    const turn: TaskTurn = {
+      taskId: 't-1',
+      name: 'Tømme oppvaskmaskin',
+      points: 5,
+      assignmentId: 'ta-1',
+      order: [
+        { childId: kari, name: 'Kari' },
+        { childId: emma, name: 'Emma' },
+      ],
+      turnChildId: kari,
+      scanCode: null,
+    };
+
+    async function render(turns: TaskTurn[] = []): Promise<HTMLElement> {
+      mockChildrenService.listAssignees.mockResolvedValue(assignees);
+      mockTurns.turns.mockResolvedValue(turns);
+      mockDay.load.mockResolvedValue({
+        today: [
+          chore('mine', kari, 'Kari', 0),
+          chore('emma', emma, 'Emma', 10),
+          chore('ola', ola, 'Ola', 0),
+        ],
+        overdue: [],
+      });
+      fixture.detectChanges();
+      await component.ngOnInit();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it('puts my own chores in «Mine oppgaver» at the top, and not again below', async () => {
+      const el = await render([turn]);
+      const labels = [...el.querySelectorAll('app-group-label')].map((g) => g.textContent!.trim());
+      expect(labels[0]).toBe('Mine oppgaver');
+      expect(component['myOpen']().map((a) => a.id)).toEqual(['mine']);
+      expect(component['myTurns']().map((t) => t.taskId)).toEqual(['t-1']);
+      expect(component['otherToday']().map((a) => a.id)).toEqual(['emma', 'ola']);
+    });
+
+    it("counts adult chores in «Igjen i dag» but adds only the children's points", async () => {
+      await render();
+      expect(component['leftToday']()).toBe('2 oppgaver – 10 poeng');
+    });
+
+    it("gives another adult's row the «Voksen» chip and no points", async () => {
+      const el = await render();
+      const rows = [...el.querySelectorAll('.row')].filter((r) =>
+        r.textContent!.includes('Oppgave ola'),
+      );
+      expect(rows[0].querySelector('.adult-chip')!.textContent!.trim()).toBe('Voksen');
+      expect(rows[0].querySelector('.pts')).toBeNull();
+    });
+
+    it('shows the tick screen without points after «Ferdig», with who got the turn', async () => {
+      mockTaskService.completeTask.mockResolvedValue({
+        completion: { completedAt: '2026-12-05T14:30:00.000Z', pointsEarned: 0 },
+        turn: { nextChildName: 'Emma' },
+      });
+      const el = await render([turn]);
+      await component['onCompleteMine']('ta-1', 'Tømme oppvaskmaskin');
+      fixture.detectChanges();
+      const tick = el.querySelector('app-tick-moment')!;
+      expect(tick.querySelector('.ytitle')!.textContent!.trim()).toBe('Tømme oppvaskmaskin');
+      expect(tick.querySelector('.award')).toBeNull();
+      expect(tick.querySelector('.praise')!.textContent!.trim()).toBe('Bra jobba, Kari');
+      expect(tick.querySelector('.inset.turn .rt')!.textContent!.trim()).toBe('Emma');
+    });
+
+    it('«Angre» takes the tick back and closes the screen', async () => {
+      mockTaskService.completeTask.mockResolvedValue({ completion: { pointsEarned: 0 } });
+      mockTaskService.uncompleteTask.mockResolvedValue(0);
+      const el = await render();
+      await component['onCompleteMine']('mine', 'Oppgave mine');
+      fixture.detectChanges();
+      el.querySelector<HTMLButtonElement>('app-tick-moment .ybtn.ghost')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(mockTaskService.uncompleteTask).toHaveBeenCalledWith('mine');
+      expect(el.querySelector('app-tick-moment')).toBeNull();
+    });
+
+    it('marks a turn held by another adult with «Voksen»', async () => {
+      mockAuthService.currentUser.mockReturnValue({ id: '9', email: 'x@example.com' });
+      const el = await render([turn]);
+      const row = el.querySelector('.row.turn')!;
+      expect(row.querySelector('.rmb')!.textContent!.trim()).toBe('Kari');
+      expect(row.querySelector('.adult-chip')!.textContent!.trim()).toBe('Voksen');
     });
   });
 

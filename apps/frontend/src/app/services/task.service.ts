@@ -65,6 +65,17 @@ export interface MyTasksResponse {
   totalPointsToday: number;
   completedPoints: number;
   childName: string;
+  /** The household's adults' chores today, read-only for the child (ST-3442) */
+  adultTasks?: AdultTask[];
+}
+
+/** A parent's chore as a child sees it (ST-3442 drawing 3b) */
+export interface AdultTask {
+  id: string;
+  title: string;
+  childName: string;
+  date: string;
+  status: string;
 }
 
 /**

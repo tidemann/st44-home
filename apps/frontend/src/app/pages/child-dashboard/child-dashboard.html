@@ -233,6 +233,19 @@
           }
         }
 
+        <!-- ST-3442 drawing 3b: the parents' chores, read-only, at the bottom -->
+        @if (adultTasks().length > 0) {
+          <app-group-label i18n-label="@@childDashboard.adultsToday" label="De voksne i dag" />
+          @for (task of adultTasks(); track task.id) {
+            <app-chore-row
+              [title]="task.title"
+              [metaStrong]="task.childName"
+              [meta]="adultMeta(task)"
+              [box]="false"
+            />
+          }
+        }
+
         <!-- Not in the signed-off picture: kept so nothing the family uses today goes away -->
         @if (hasAvailableTasks()) {
           <div class="extra">

@@ -53,6 +53,8 @@ export class TickMoment {
   /** Clock time it was ticked, "16.48" */
   doneAt = input.required<string>();
   points = input.required<number>();
+  /** A parent's own chore (ST-3442 drawing 2B): no «+N poeng» */
+  showPoints = input<boolean>(true);
   childName = input<string>('');
   goal = input<TickGoal | null>(null);
   next = input<TickNext | null>(null);

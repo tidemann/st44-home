@@ -19,6 +19,7 @@ import { PageComponent } from '../../components/page/page';
 import { SubtaskReviewModal } from '../../components/modals/subtask-review-modal/subtask-review-modal';
 import { doneLine, hasSubtasks, sentLine } from '../../utils/subtask-lines';
 import { ChoreRow } from '../../components/poeng/chore-row/chore-row';
+import { TickMoment } from '../../components/poeng/tick-moment/tick-moment';
 import { GroupLabel } from '../../components/poeng/group-label/group-label';
 import { EmptyGroup } from '../../components/poeng/empty-group/empty-group';
 import { ChildPointsCard } from '../../components/poeng/child-points-card/child-points-card';
@@ -36,7 +37,14 @@ import { TurnPopup } from '../../components/turn-popup/turn-popup';
 import { HttpErrorResponse } from '@angular/common/http';
 import { isDesktopSignal } from '../../utils/desktop-query';
 import { remindNote, type RemindState } from '../../utils/remind-note';
-import { capitalize, dayWord, doneWhen, isoDay, longDate } from '../../utils/poeng-format';
+import {
+  capitalize,
+  clockTime,
+  dayWord,
+  doneWhen,
+  isoDay,
+  longDate,
+} from '../../utils/poeng-format';
 import type { Task, Assignment, Child, HouseholdMemberResponse, TaskTurn } from '@st44/types';
 
 /** Child cards beside the title from 1024 px (desktop A); more go on one "+N barn til" tile */
@@ -93,6 +101,7 @@ export function childCardColumns(count: number): number {
     HouseholdSheet,
     SubtaskReviewModal,
     TurnPopup,
+    TickMoment,
   ],
   templateUrl: './home.html',
   styleUrl: './home.css',
@@ -169,6 +178,19 @@ export class Home implements OnInit {
       : $localize`:@@home.householdNoTasks:ingen oppgaver i dag`;
   });
   protected readonly completingId = signal<string | null>(null);
+  /** The yellow tick screen after «Ferdig» on my own chore (ST-3442 drawing 2B) */
+  protected readonly tick = signal<{
+    assignmentId: string;
+    title: string;
+    doneAt: string;
+    turnTo: string | null;
+  } | null>(null);
+  protected readonly undoBusy = signal(false);
+  protected readonly undoError = signal<string | null>(null);
+  /** «Bra jobba, Kari» */
+  protected readonly myName = computed(
+    () => this.children().find((c) => c.id === this.myProfileId())?.name ?? '',
+  );
 
   // Modal state
   protected readonly createTaskOpen = signal(false);
@@ -434,6 +456,12 @@ export class Home implements OnInit {
     return $localize`:@@home.turnMeta:har turen · neste: ${nextInTurn(t)?.name ?? ''}:next:`;
   }
 
+  /** The holder's name when the turn is an adult's, for the «Voksen» chip (ST-3442) */
+  protected turnAdult(t: TaskTurn): string {
+    const adult = this.children().find((c) => c.id === t.turnChildId && c.isAdult);
+    return adult?.name ?? '';
+  }
+
   protected turnHolder(t: TaskTurn): string {
     return turnChild(t)?.name ?? '';
   }
@@ -523,12 +551,19 @@ export class Home implements OnInit {
   }
 
   /** «Ferdig» on my own chore: no points; the turn, if any, moves on (ST-3442) */
-  protected async onCompleteMine(assignmentId: string): Promise<void> {
+  protected async onCompleteMine(assignmentId: string, title: string): Promise<void> {
     const household = this.householdId();
     if (!household || this.completingId()) return;
     this.completingId.set(assignmentId);
     try {
-      await this.taskService.completeTask(assignmentId);
+      const result = await this.taskService.completeTask(assignmentId);
+      this.undoError.set(null);
+      this.tick.set({
+        assignmentId,
+        title,
+        doneAt: clockTime(result?.completion?.completedAt ?? new Date()),
+        turnTo: result?.turn?.nextChildName ?? null,
+      });
       await Promise.all([this.loadDay(household), this.loadTurns(household)]);
     } catch (err) {
       console.error('Failed to complete task:', err);
@@ -536,6 +571,32 @@ export class Home implements OnInit {
     } finally {
       this.completingId.set(null);
     }
+  }
+
+  /** «Angre» on the tick screen: the chore (and the turn) come back */
+  protected async onUndo(): Promise<void> {
+    const tick = this.tick();
+    const household = this.householdId();
+    if (!tick || !household || this.undoBusy()) return;
+    this.undoBusy.set(true);
+    this.undoError.set(null);
+    try {
+      await this.taskService.uncompleteTask(tick.assignmentId);
+      this.tick.set(null);
+      await Promise.all([this.loadDay(household), this.loadTurns(household)]);
+    } catch (err) {
+      this.undoError.set(
+        err instanceof HttpErrorResponse && err.status === 409
+          ? $localize`:@@childDashboard.undoTooLate:Det er for sent å angre denne nå.`
+          : $localize`:@@childDashboard.undoFailed:Det gikk ikke å angre. Prøv igjen.`,
+      );
+    } finally {
+      this.undoBusy.set(false);
+    }
+  }
+
+  protected onTickClosed(): void {
+    if (!this.undoBusy()) this.tick.set(null);
   }
 
   protected reminderNote(a: RemindTarget) {

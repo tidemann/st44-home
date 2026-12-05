@@ -170,6 +170,15 @@ export class ChildDashboardComponent implements OnInit {
   );
   pendingTasks = computed(() => this.tasks().filter((t) => t.status === 'pending'));
   completedTasks = computed(() => this.tasks().filter((t) => t.status === 'completed'));
+  /** «De voksne i dag»: the parents' chores, read-only (ST-3442 drawing 3b) */
+  adultTasks = computed(() => this.taskService.myTasksResponse()?.adultTasks ?? []);
+
+  /** «– i dag» after the bold name, or «– gjort» */
+  adultMeta(task: { status: string }): string {
+    return task.status === 'completed'
+      ? $localize`:@@childDashboard.adultDone:– gjort`
+      : $localize`:@@childDashboard.adultToday:– i dag`;
+  }
   hasAvailableTasks = computed(() => this.singleTaskService.availableTasks().length > 0);
 
   /** The cheapest reward still out of reach: what the meter counts towards */

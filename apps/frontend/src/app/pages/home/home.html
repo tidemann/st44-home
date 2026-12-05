@@ -56,11 +56,14 @@
               [meta]="myTurnMeta(t)"
               [checkable]="true"
               [busy]="completingId() === t.assignmentId"
-              (check)="onCompleteMine(t.assignmentId!)"
+              (check)="onCompleteMine(t.assignmentId!, t.name)"
             >
               <ng-container
                 ngProjectAs="[row-action]"
-                *ngTemplateOutlet="doneAction; context: { $implicit: t.assignmentId, title: t.name }"
+                *ngTemplateOutlet="
+                  doneAction;
+                  context: { $implicit: t.assignmentId, title: t.name }
+                "
               />
             </app-chore-row>
           }
@@ -72,7 +75,7 @@
               [checkable]="true"
               [busy]="completingId() === task.id"
               [note]="subtaskNote(task)"
-              (check)="onCompleteMine(task.id)"
+              (check)="onCompleteMine(task.id, task.title)"
             >
               <ng-container
                 ngProjectAs="[row-action]"
@@ -121,6 +124,7 @@
               [turn]="true"
               [title]="row.turn.name"
               [metaStrong]="turnHolder(row.turn)"
+              [adultName]="turnAdult(row.turn)"
               [meta]="turnMeta(row.turn)"
               [points]="pointsText(row.turn)"
               [checkable]="!!row.turn.assignmentId"
@@ -300,7 +304,7 @@
       [attr.aria-busy]="completingId() === id ? true : null"
       [disabled]="completingId() === id"
       [attr.aria-label]="doneLabel(title)"
-      (click)="onCompleteMine(id)"
+      (click)="onCompleteMine(id, title)"
       i18n="@@home.doneButton"
     >
       Ferdig
@@ -361,6 +365,21 @@
     (closed)="householdSheetOpen.set(false)"
   />
 </app-page>
+
+@if (tick(); as t) {
+  <app-tick-moment
+    [title]="t.title"
+    [doneAt]="t.doneAt"
+    [points]="0"
+    [showPoints]="false"
+    [childName]="myName()"
+    [turnTo]="t.turnTo"
+    [undoBusy]="undoBusy()"
+    [undoError]="undoError()"
+    (undo)="onUndo()"
+    (closed)="onTickClosed()"
+  />
+}
 
 <app-subtask-review-modal
   [chore]="reviewing()"

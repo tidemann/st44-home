@@ -342,6 +342,50 @@
         <source>Voksne får ikke poeng.</source>
         <target>Adults don't earn points.</target>
       </trans-unit>
+      <trans-unit id="childDashboard.adultsToday" datatype="html">
+        <source>De voksne i dag</source>
+        <target>The grown-ups today</target>
+      </trans-unit>
+      <trans-unit id="childDashboard.adultDone" datatype="html">
+        <source>– gjort</source>
+        <target>– done</target>
+      </trans-unit>
+      <trans-unit id="childDashboard.adultToday" datatype="html">
+        <source>– i dag</source>
+        <target>– today</target>
+      </trans-unit>
+      <trans-unit id="home.mineGroup" datatype="html">
+        <source>Mine oppgaver</source>
+        <target>My chores</target>
+      </trans-unit>
+      <trans-unit id="home.myTurn" datatype="html">
+        <source>Din tur</source>
+        <target>Your turn</target>
+      </trans-unit>
+      <trans-unit id="home.doneButton" datatype="html">
+        <source> Ferdig </source>
+        <target> Done </target>
+      </trans-unit>
+      <trans-unit id="home.myOverdueMeta" datatype="html">
+        <source>forfalt <x id="day" equiv-text="dayWord(a.date)"/></source>
+        <target>overdue <x id="day" equiv-text="dayWord(a.date)"/></target>
+      </trans-unit>
+      <trans-unit id="home.myDoneMeta" datatype="html">
+        <source>Gjort <x id="at" equiv-text="doneWhen(a.completedAt)"/></source>
+        <target>Done <x id="at" equiv-text="doneWhen(a.completedAt)"/></target>
+      </trans-unit>
+      <trans-unit id="home.myDoneNoTime" datatype="html">
+        <source>Gjort</source>
+        <target>Done</target>
+      </trans-unit>
+      <trans-unit id="home.myTurnMeta" datatype="html">
+        <source>· neste: <x id="next" equiv-text="nextInTurn(t)?.name ?? &apos;&apos;"/></source>
+        <target>· next: <x id="next" equiv-text="nextInTurn(t)?.name ?? &apos;&apos;"/></target>
+      </trans-unit>
+      <trans-unit id="home.doneAria" datatype="html">
+        <source>Ferdig med <x id="title" equiv-text="title"/></source>
+        <target>Done with <x id="title" equiv-text="title"/></target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
