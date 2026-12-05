@@ -34,19 +34,30 @@ export class HouseholdDayService {
       this.api.get<{ assignments: Assignment[] }>(
         `${base}?date=${todayKey}&days=${daysToSunday(todayKey) + 1}`,
       ),
+      // Every status: an every-other-week or monthly chore from the last 6 days is still
+      // today's while open, and under «Gjort i dag» when done today (ST-3467)
       this.api.get<{ assignments: Assignment[] }>(
-        `${base}?date=${isoDay(-OVERDUE_DAYS)}&days=${OVERDUE_DAYS}&status=pending`,
+        `${base}?date=${isoDay(-OVERDUE_DAYS)}&days=${OVERDUE_DAYS}`,
       ),
     ]);
     const yesterday = isoDay(-1);
+    const open7 = past.assignments.filter(
+      (a) =>
+        a.dueDate &&
+        a.dueDate >= todayKey &&
+        (a.status === 'pending' || (a.completedAt ?? '').slice(0, 10) === todayKey),
+    );
     return {
-      today: today.assignments.filter(
-        (a) => a.date === todayKey || (a.ruleType === 'weekly_rotation' && a.date > todayKey),
-      ),
-      // A forgotten week is «Forfalt» for one day, the day after its «Frist»
+      today: [
+        ...open7,
+        ...today.assignments.filter(
+          (a) => a.date === todayKey || (a.ruleType === 'weekly_rotation' && a.date > todayKey),
+        ),
+      ],
+      // A forgotten week, or 7-day chore, is «Forfalt» for one day, the day after its «Frist»
       overdue: past.assignments
         .filter((a) => a.status === 'pending' && a.date < todayKey)
-        .filter((a) => a.ruleType !== 'weekly_rotation' || a.date === yesterday)
+        .filter((a) => (a.dueDate ?? a.date) === yesterday || (a.ruleType !== 'weekly_rotation' && !a.dueDate))
         .sort((a, b) => a.date.localeCompare(b.date)),
     };
   }

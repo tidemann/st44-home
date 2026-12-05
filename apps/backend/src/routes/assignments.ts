@@ -12,6 +12,7 @@ import {
   summarizeSubtasks,
 } from '@st44/types';
 import { loadAssignmentSubtasks, withAssignmentSubtasks } from '../services/subtasks.js';
+import { WINDOW_DUE_DATE_SQL } from '../services/recurrence.js';
 import { withTransaction, validateBody, validateParams, validateQuery } from '../utils/index.js';
 import {
   getChildTasksSchema,
@@ -631,7 +632,8 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             ta.status,
             ta.submitted_at,
             tc.completed_at::text as completed_at,
-            ta.created_at::text as created_at
+            ta.created_at::text as created_at,
+            ${WINDOW_DUE_DATE_SQL} AS due_date
           FROM task_assignments ta
           JOIN tasks t ON ta.task_id = t.id
           LEFT JOIN children c ON ta.child_id = c.id
@@ -680,6 +682,8 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
           status: row.status,
           completedAt: row.completed_at || null,
           createdAt: row.created_at,
+          // ST-3467: last day of an every-other-week or monthly chore's 7 days; null for others
+          dueDate: row.due_date ?? null,
           points: row.points ?? 0,
           submittedAt: row.submitted_at ? row.submitted_at.toISOString() : null,
         }));

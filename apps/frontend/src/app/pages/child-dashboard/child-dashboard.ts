@@ -302,11 +302,21 @@ export class ChildDashboardComponent implements OnInit {
     }
   }
 
-  /** Yesterday's chores still open; a failure here only hides the group */
+  /**
+   * Yesterday's chores still open, and 7-day chores (ST-3467) whose last day was yesterday;
+   * a failure here only hides the group
+   */
   private async loadOverdue(): Promise<void> {
     try {
-      const yesterday = await this.dashboardService.getMyTasks(isoDay(-1));
-      this.overdueTasks.set(yesterday.tasks.filter((t) => t.status === 'pending'));
+      const [yesterday, weekAgo] = await Promise.all([
+        this.dashboardService.getMyTasks(isoDay(-1)),
+        this.dashboardService.getMyTasks(isoDay(-7)),
+      ]);
+      this.overdueTasks.set(
+        [...weekAgo.tasks.filter((t) => t.dueDate), ...yesterday.tasks.filter((t) => !t.dueDate)].filter(
+          (t) => t.status === 'pending',
+        ),
+      );
     } catch (err) {
       console.error('Failed to load overdue tasks:', err);
       this.overdueTasks.set([]);
@@ -446,10 +456,11 @@ export class ChildDashboardComponent implements OnInit {
     return $localize`:@@childDashboard.overdueMeta:Forfalt ${dayWord(task.date)}:day:`;
   }
 
-  /** "I dag – 10 poeng"; a weekly chore "Frist søndag – 5 poeng", on the day "Frist i dag" */
+  /** "I dag – 10 poeng"; a weekly or 7-day chore "Frist søndag – 5 poeng", on the day "Frist i dag" */
   openMeta(task: MyTaskAssignment): string {
-    if (task.ruleType === 'weekly_rotation') {
-      return $localize`:@@childDashboard.deadlineMeta:Frist ${dayWord(task.date)}:day: – ${task.points}:points: poeng`;
+    // Every-other-week and monthly chores stay open 7 days (ST-3467)
+    if (task.ruleType === 'weekly_rotation' || task.dueDate) {
+      return $localize`:@@childDashboard.deadlineMeta:Frist ${dayWord(task.dueDate ?? task.date)}:day: – ${task.points}:points: poeng`;
     }
     return $localize`:@@childDashboard.openMeta:${capitalize(dayWord(task.date))}:day: – ${task.points}:points: poeng`;
   }

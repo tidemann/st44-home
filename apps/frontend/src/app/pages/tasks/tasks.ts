@@ -381,8 +381,9 @@ export class Tasks implements OnInit {
 
   /** "Mathea – I dag"; a weekly chore "Emma – Frist søndag", on the day "Frist i dag" (ST-2143) */
   protected openMeta(a: Assignment): string {
-    if (a.ruleType === 'weekly_rotation') {
-      return $localize`:@@tasks.deadlineMeta:${this.who(a)}:who: – Frist ${dayWord(a.date)}:day:`;
+    // Every-other-week and monthly chores stay open 7 days (ST-3467)
+    if (a.ruleType === 'weekly_rotation' || a.dueDate) {
+      return $localize`:@@tasks.deadlineMeta:${this.who(a)}:who: – Frist ${dayWord(a.dueDate ?? a.date)}:day:`;
     }
     return $localize`:@@tasks.openMeta:${this.who(a)}:who: – ${capitalize(dayWord(a.date))}:day:`;
   }

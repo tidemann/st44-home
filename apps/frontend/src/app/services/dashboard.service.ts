@@ -45,6 +45,8 @@ export interface ChildTask {
   taskDescription: string;
   points: number;
   date: string;
+  /** Last day of an every-other-week or monthly chore's 7 days (ST-3467); null for others */
+  dueDate?: string | null;
   status: 'pending' | 'completed';
   completedAt: string | null;
   // Sub-tasks with what the child did, and when it was sent to a parent (ST-2074)

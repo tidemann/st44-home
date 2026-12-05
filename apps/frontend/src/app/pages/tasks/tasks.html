@@ -313,6 +313,7 @@
                   [attr.data-select-id]="t.id"
                   [title]="t.name"
                   [meta]="templateMeta(t)"
+                  [wrapMeta]="true"
                   [points]="points(t.points)"
                   [selectable]="true"
                   [selected]="chosen().has(t.id)"
@@ -325,6 +326,7 @@
               <app-chore-row
                 [title]="t.name"
                 [meta]="templateMeta(t)"
+                [wrapMeta]="true"
                 [points]="points(t.points)"
                 [box]="false"
                 [openable]="true"

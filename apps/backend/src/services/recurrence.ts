@@ -52,3 +52,11 @@ export function monthsFrom(startMonth: string, date: Date): number {
   const [year, month] = startMonth.split('-').map(Number);
   return (date.getUTCFullYear() - year) * 12 + date.getUTCMonth() - (month - 1);
 }
+
+/**
+ * Every-other-week and monthly chores stay open 7 days (ST-3467 decision 5): their last day,
+ * as SQL text over the joined tasks `t` and task_assignments `ta`; null for other chores
+ */
+export const WINDOW_DUE_DATE_SQL = `CASE WHEN t.rule_type = 'monthly'
+    OR (t.rule_type = 'repeating' AND t.rule_config->>'intervalWeeks' = '2')
+  THEN (ta.date + 6)::text END`;

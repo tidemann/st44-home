@@ -242,6 +242,13 @@ button.cb:disabled {
   text-overflow: ellipsis;
 }
 
+/* «Alle oppgaver» (ST-3467): the rhythm and every name show, over two lines if needed */
+:host(.wrap-meta) .rm {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .rm.rust {
   color: var(--overdue);
 }

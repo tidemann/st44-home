@@ -495,11 +495,12 @@ export class Home implements OnInit {
   /** "Mathea – i dag" / "Jonas – forfalt i går" */
   protected rowMeta(a: Assignment, overdue = false): string {
     const who = a.childName || $localize`:@@home.anyone:Alle`;
-    if (!overdue && a.ruleType === 'weekly_rotation') {
-      return $localize`:@@home.deadlineMeta:${who}:who: – frist ${dayWord(a.date)}:day:`;
+    // Every-other-week and monthly chores stay open 7 days (ST-3467)
+    if (!overdue && (a.ruleType === 'weekly_rotation' || a.dueDate)) {
+      return $localize`:@@home.deadlineMeta:${who}:who: – frist ${dayWord(a.dueDate ?? a.date)}:day:`;
     }
     return overdue
-      ? $localize`:@@home.overdueMeta:${who}:who: – forfalt ${dayWord(a.date)}:day:`
+      ? $localize`:@@home.overdueMeta:${who}:who: – forfalt ${dayWord(a.dueDate ?? a.date)}:day:`
       : $localize`:@@home.openMeta:${who}:who: – ${dayWord(a.date)}:day:`;
   }
 
@@ -529,9 +530,10 @@ export class Home implements OnInit {
 
   /** «Mine oppgaver»: «i dag» / «forfalt i går», without my own name */
   protected myMeta(a: Assignment): string {
-    return a.date < this.today
-      ? $localize`:@@home.myOverdueMeta:forfalt ${dayWord(a.date)}:day:`
-      : dayWord(a.date);
+    const last = a.dueDate ?? a.date;
+    if (last < this.today) return $localize`:@@home.myOverdueMeta:forfalt ${dayWord(last)}:day:`;
+    // Every-other-week and monthly chores stay open 7 days (ST-3467)
+    return a.dueDate ? $localize`:@@home.myDeadlineMeta:frist ${dayWord(last)}:day:` : dayWord(a.date);
   }
 
   /** «Gjort 14.10» */
