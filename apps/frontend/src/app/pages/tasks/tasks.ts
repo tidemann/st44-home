@@ -40,6 +40,7 @@ import {
 } from '@st44/types';
 import { SubtaskReviewModal } from '../../components/modals/subtask-review-modal/subtask-review-modal';
 import { doneLine, hasSubtasks, sentLine } from '../../utils/subtask-lines';
+import { rhythmLabel } from '../../utils/rhythm-label';
 
 /** "tre oppgaver" as drawn (ST-1343); digits from 13 up */
 const COUNT_WORDS = [
@@ -411,7 +412,7 @@ export class Tasks implements OnInit {
     return $localize`:@@tasks.doneMeta:${this.who(a)}:who: – Gjort${at}:at:`;
   }
 
-  /** "Gjentas" / "Én gang" for a template row; "Uten barn" when its children are gone */
+  /** «Annenhver uke: lørdag» / "Én gang" for a template row; "Uten barn" when its children are gone */
   protected templateMeta(t: Task): string {
     if (this.noChildTasks().includes(t)) {
       return $localize`:@@tasks.ruleNoChildren:Uten barn – velg et nytt`;
@@ -421,8 +422,8 @@ export class Tasks implements OnInit {
         ? $localize`:@@tasks.ruleOnce:Én gang`
         : t.ruleType === 'next_in_line'
           ? $localize`:@@tasks.ruleNextInLine:Etter tur`
-          : $localize`:@@tasks.ruleRepeat:Gjentas`;
-    // A parent deletes by name: «Gjentas – Jonas» says whose chore it is (ST-1343)
+          : (rhythmLabel(t.ruleType, t.ruleConfig) ?? $localize`:@@tasks.ruleRepeat:Gjentas`);
+    // A parent deletes by name: «Hver dag – Jonas» says whose chore it is (ST-1343)
     const ids = t.ruleConfig?.assignedChildren ?? [];
     const names = this.assignees()
       .filter((c) => ids.includes(c.id))

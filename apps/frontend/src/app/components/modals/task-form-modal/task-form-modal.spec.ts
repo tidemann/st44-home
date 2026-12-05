@@ -93,6 +93,7 @@ describe('TaskFormModal', () => {
       expect(component.taskTypes.map((t) => t.value)).toEqual([
         'daily',
         'repeating',
+        'monthly',
         'weekly_rotation',
         'single',
         'next_in_line',
@@ -296,6 +297,31 @@ describe('TaskFormModal', () => {
       const assignedChildren = component['form'].get('assignedChildren') as FormArray;
       expect(assignedChildren.value).toEqual(['child-2']);
       expect(component['childrenGone']()).toBe(false);
+    });
+
+    it('ST-3467: editing an every-other-week chore keeps its startWeek', () => {
+      fixture.componentRef.setInput('task', {
+        ...mockTask,
+        ruleType: 'repeating',
+        ruleConfig: {
+          repeatDays: [6],
+          assignedChildren: ['child-1'],
+          intervalWeeks: 2,
+          startWeek: '2026-11-23',
+        },
+      });
+      fixture.detectChanges();
+      const formSubmittedSpy = vi.spyOn(component.formSubmitted, 'emit');
+
+      expect(component['form'].controls.intervalWeeks.value).toBe('2');
+      component['form'].patchValue({ name: 'Nytt navn' });
+      component.onSubmit();
+
+      expect(formSubmittedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ruleConfig: expect.objectContaining({ intervalWeeks: 2, startWeek: '2026-11-23' }),
+        }),
+      );
     });
 
     describe('when every chosen child is deleted (ST-914)', () => {
@@ -636,6 +662,57 @@ describe('TaskFormModal', () => {
             assignedChildren: expect.arrayContaining(['child-1', 'child-2']),
             dueDay: 0,
           }),
+        }),
+      );
+    });
+
+    it('ST-3467: «Annenhver uke» sends intervalWeeks 2 and a Monday startWeek', () => {
+      const formSubmittedSpy = vi.spyOn(component.formSubmitted, 'emit');
+      component['form'].patchValue({ name: 'Vaske badet', ruleType: 'repeating' });
+      component.onDayChange(6, true);
+      component['setIntervalWeeks']('2');
+      fixture.detectChanges();
+
+      component.onSubmit();
+
+      const sent = formSubmittedSpy.mock.calls[0][0].ruleConfig as {
+        intervalWeeks?: number;
+        startWeek?: string;
+      };
+      expect(sent.intervalWeeks).toBe(2);
+      expect(sent.startWeek).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(new Date(`${sent.startWeek}T12:00:00Z`).getUTCDay()).toBe(1);
+    });
+
+    it('ST-3467: «Hver uke» sends no intervalWeeks', () => {
+      const formSubmittedSpy = vi.spyOn(component.formSubmitted, 'emit');
+      component['form'].patchValue({ name: 'Vaske badet', ruleType: 'repeating' });
+      component.onDayChange(6, true);
+      fixture.detectChanges();
+
+      component.onSubmit();
+
+      const sent = formSubmittedSpy.mock.calls[0][0].ruleConfig as Record<string, unknown>;
+      expect(sent['intervalWeeks']).toBeUndefined();
+      expect(sent['startWeek']).toBeUndefined();
+    });
+
+    it('ST-3467: «Hver måned» sends dayOfMonth', () => {
+      const formSubmittedSpy = vi.spyOn(component.formSubmitted, 'emit');
+      component['form'].patchValue({
+        name: 'Skifte på sengen',
+        ruleType: 'monthly',
+        dayOfMonth: '15',
+      });
+      component.onChildChange('child-1', true);
+      fixture.detectChanges();
+
+      component.onSubmit();
+
+      expect(formSubmittedSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ruleType: 'monthly',
+          ruleConfig: expect.objectContaining({ dayOfMonth: 15, assignedChildren: ['child-1'] }),
         }),
       );
     });
