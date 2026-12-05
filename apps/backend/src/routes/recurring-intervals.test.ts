@@ -277,4 +277,77 @@ describe('Every other week and every month', () => {
     assert.strictEqual(moved.body.ruleConfig.dayOfMonth, 1);
     assert.notStrictEqual(moved.body.ruleConfig.startMonth, '2020-01');
   });
+
+  test('every other week and monthly stay open 7 days: dueDate on both lists, the child sees the open rows', async () => {
+    const today = todayInTimeZone(new Date()).toISOString().slice(0, 10);
+    const daysBefore = async (n: number) =>
+      (await pool.query<{ d: string }>('SELECT ($1::date - $2::int)::text AS d', [today, n]))
+        .rows[0].d;
+    const opened = await daysBefore(3);
+    const lastWeek = await daysBefore(10);
+
+    const ids: Record<string, string> = {};
+    for (const [key, ruleType, ruleConfig] of [
+      [
+        'biweekly',
+        'repeating',
+        { repeatDays: [1], intervalWeeks: 2, startWeek: mondayOfIso(new Date()) },
+      ],
+      ['monthly', 'monthly', { dayOfMonth: 1 }],
+      ['weekly', 'repeating', { repeatDays: [1] }],
+    ] as const) {
+      const created = await createTask(ruleType, { ...ruleConfig, assignedChildren: [emmaId] });
+      assert.strictEqual(created.status, 201, JSON.stringify(created.body));
+      ids[key] = created.body.id;
+    }
+    await clearRows();
+    for (const [taskId, date] of [
+      [ids.biweekly, opened],
+      [ids.monthly, opened],
+      [ids.weekly, opened],
+      [ids.biweekly, lastWeek],
+    ]) {
+      await pool.query(
+        `INSERT INTO task_assignments (task_id, child_id, household_id, date, status)
+         VALUES ($1, $2, $3, $4, 'pending')`,
+        [taskId, emmaId, householdId, date],
+      );
+    }
+
+    const list = await api(
+      'GET',
+      `/api/households/${householdId}/assignments?date=${opened}&days=1`,
+    );
+    assert.strictEqual(list.status, 200, JSON.stringify(list.body));
+    const due = (taskId: string) =>
+      list.body.assignments.find((a: { taskId: string }) => a.taskId === taskId)?.dueDate;
+    const lastDay = await daysBefore(-3);
+    assert.strictEqual(due(ids.biweekly), lastDay);
+    assert.strictEqual(due(ids.monthly), lastDay);
+    assert.strictEqual(due(ids.weekly), null);
+
+    const child = await registerAndLogin(
+      app,
+      `test-interval-child-${Date.now()}@example.com`,
+      'TestPass123!',
+    );
+    await pool.query(
+      `INSERT INTO household_members (household_id, user_id, role) VALUES ($1, $2, 'child')`,
+      [householdId, child.userId],
+    );
+    await pool.query('UPDATE children SET user_id = $1 WHERE id = $2', [child.userId, emmaId]);
+    const mine = await app.inject({
+      method: 'GET',
+      url: `/api/children/me/tasks?householdId=${householdId}&date=${today}&week=true`,
+      headers: { Authorization: `Bearer ${child.accessToken}` },
+    });
+    assert.strictEqual(mine.statusCode, 200, mine.body);
+    const shown = JSON.parse(mine.body)
+      .tasks.map(
+        (t: { date: string; dueDate: string | null; name: string }) => `${t.date} ${t.dueDate}`,
+      )
+      .sort();
+    // The weekly row from 3 days ago and the every-other-week row from 10 days ago are closed
+    assert.deepStrictEqual(shown, [`${opened} ${lastDay}`, `${opened} ${lastDay}`]);
+  });
 });
