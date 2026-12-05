@@ -51,6 +51,38 @@ describe('ChoreRow', () => {
     });
   });
 
+  describe('adultName (ST-3442)', () => {
+    it('shows Voksen after the adult name in the meta line', () => {
+      fixture.componentRef.setInput('meta', 'Kari – I dag');
+      fixture.componentRef.setInput('adultName', 'Kari');
+      fixture.detectChanges();
+
+      const meta = fixture.nativeElement.querySelector('.rm') as HTMLElement;
+      const chip = meta.querySelector('.adult-chip');
+      expect(chip).not.toBeNull();
+      expect(chip?.textContent?.trim()).toBe('Voksen');
+      expect(meta.textContent?.replace(/\s+/g, ' ').trim()).toBe('Kari Voksen – I dag');
+    });
+
+    it('does not show Voksen when adultName is empty', () => {
+      fixture.componentRef.setInput('meta', 'Emma – I dag');
+      fixture.componentRef.setInput('adultName', '');
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.adult-chip')).toBeNull();
+    });
+
+    it('leaves the meta line unchanged when the adult name is not at the start', () => {
+      fixture.componentRef.setInput('meta', 'Emma – I dag');
+      fixture.componentRef.setInput('adultName', 'Kari');
+      fixture.detectChanges();
+
+      const meta = fixture.nativeElement.querySelector('.rm') as HTMLElement;
+      expect(meta.querySelector('.adult-chip')).toBeNull();
+      expect(meta.textContent?.replace(/\s+/g, ' ').trim()).toBe('Emma – I dag');
+    });
+  });
+
   describe('long press (ST-1391)', () => {
     it('draws the held line at once and fires after 500 ms', () => {
       title().dispatchEvent(pointer('pointerdown', 'touch'));
