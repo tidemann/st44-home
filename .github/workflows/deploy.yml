@@ -523,8 +523,16 @@ jobs:
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:3000/health >/dev/null 2>&1; then
               echo "backend /health: ok after $i attempt(s)"
-              curl -sS http://127.0.0.1:3000/health/database | head -20 || true
-              exit 0
+              # 503 when the newest migration in the image has no schema_migrations
+              # row: /health stayed ok through the half-applied schema of ST-3453.
+              if curl -fsS http://127.0.0.1:3000/health/database; then
+                echo
+                exit 0
+              fi
+              echo
+              echo "backend /health/database failed: the schema is not at the image's newest migration"
+              curl -sS http://127.0.0.1:3000/health/database || true
+              exit 1
             fi
             sleep 2
           done

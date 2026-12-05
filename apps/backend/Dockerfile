@@ -50,6 +50,10 @@ WORKDIR /app
 # Copy built backend files from build stage
 COPY --from=build /app/apps/backend/dist ./apps/backend/dist
 
+# The migration files, so /health/database can tell when the newest one is not applied
+# (ST-3456). Same path relative to dist/ as in the repo.
+COPY docker/postgres/migrations ./docker/postgres/migrations
+
 # Set working directory to backend
 WORKDIR /app/apps/backend
 

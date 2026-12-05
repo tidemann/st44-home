@@ -26,6 +26,7 @@ import { requestIdPlugin } from './middleware/request-id.js';
 import { requestLoggerPlugin, getRequestContext } from './middleware/request-logger.js';
 import { connectRedis, isRedisReady, disconnectRedis } from './core/redis.js';
 import { initI18n, createI18nHook } from './core/i18n.js';
+import { missingLatestMigration, newestMigrationVersion } from './core/schema-version.js';
 import { startAssignmentScheduler } from './services/assignment-scheduler.js';
 import { pushService, startReminderScheduler } from './services/push.service.js';
 
@@ -305,6 +306,9 @@ async function buildApp() {
     },
   );
 
+  // Read once: the image's migration files do not change while it runs
+  const newestMigration = newestMigrationVersion();
+
   // Database health check with schema validation
   fastify.get('/health/database', async (request, reply) => {
     const healthCheck = {
@@ -359,6 +363,24 @@ async function buildApp() {
         healthCheck.status = 'degraded';
       }
 
+      // A half-applied schema must fail the deploy, which reads this endpoint (ST-3456).
+      // An error here is unhealthy too, and so are missing migration files (a Dockerfile
+      // without the COPY): a 200 would let the deploy pass.
+      try {
+        if (newestMigration === null) {
+          throw new Error('no migration files found');
+        }
+        const missing = await missingLatestMigration(pool, newestMigration);
+        if (missing) {
+          healthCheck.migrations.warning = `Newest migration ${missing} is not in schema_migrations`;
+          healthCheck.status = 'unhealthy';
+        }
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : 'unknown error';
+        healthCheck.migrations.warning = `Could not check the newest migration: ${reason}`;
+        healthCheck.status = 'unhealthy';
+      }
+
       // Check critical tables exist
       const criticalTables = [
         'users',
@@ -390,7 +412,7 @@ async function buildApp() {
         (t) => t.exists,
       );
 
-      if (!healthCheck.schema.all_tables_exist) {
+      if (!healthCheck.schema.all_tables_exist && healthCheck.status === 'healthy') {
         healthCheck.status = 'degraded';
       }
 
