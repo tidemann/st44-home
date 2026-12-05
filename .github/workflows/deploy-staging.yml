@@ -199,6 +199,14 @@ jobs:
             if curl -fsS "http://localhost:${STAGING_PORT}/health" >/dev/null 2>&1; then
               echo "staging /health: ok after $i attempt(s)"
               docker compose ps --format 'table {{.Name}}\t{{.Image}}\t{{.Status}}'
+              # 503 when the newest migration has no schema_migrations row (ST-3456)
+              if ! curl -fsS "http://localhost:${STAGING_PORT}/health/database"; then
+                echo
+                echo "staging /health/database failed: the schema is not at the image's newest migration"
+                curl -sS "http://localhost:${STAGING_PORT}/health/database" || true
+                exit 1
+              fi
+              echo
               exit 0
             fi
             sleep 2

@@ -39,7 +39,8 @@ VALUES
   ('051', 'add_qr_token_to_children', NOW()),
   ('052', 'create_push_subscriptions', NOW()),
   ('053', 'reapply_single_task_and_expired_checks', NOW()),
-  ('054', 'add_redemption_decision', NOW())
+  ('054', 'add_redemption_decision', NOW()),
+  ('064', 'record_missing_migration_versions', NOW())
 ON CONFLICT (version) DO NOTHING;
 
 -- Users table for authentication (supports email/password and OAuth)

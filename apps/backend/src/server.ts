@@ -26,6 +26,7 @@ import { requestIdPlugin } from './middleware/request-id.js';
 import { requestLoggerPlugin, getRequestContext } from './middleware/request-logger.js';
 import { connectRedis, isRedisReady, disconnectRedis } from './core/redis.js';
 import { initI18n, createI18nHook } from './core/i18n.js';
+import { missingLatestMigration } from './core/schema-version.js';
 import { startAssignmentScheduler } from './services/assignment-scheduler.js';
 import { pushService, startReminderScheduler } from './services/push.service.js';
 
@@ -354,6 +355,13 @@ async function buildApp() {
           healthCheck.migrations.warning = `Expected ${expectedCount} migrations, only ${healthCheck.migrations.count} applied`;
           healthCheck.status = 'degraded';
         }
+
+        // A half-applied schema must fail the deploy, which reads this endpoint (ST-3456)
+        const missing = await missingLatestMigration(pool);
+        if (missing) {
+          healthCheck.migrations.warning = `Newest migration ${missing} is not in schema_migrations`;
+          healthCheck.status = 'unhealthy';
+        }
       } catch (error) {
         healthCheck.migrations.warning = 'schema_migrations table not found';
         healthCheck.status = 'degraded';
@@ -390,7 +398,7 @@ async function buildApp() {
         (t) => t.exists,
       );
 
-      if (!healthCheck.schema.all_tables_exist) {
+      if (!healthCheck.schema.all_tables_exist && healthCheck.status === 'healthy') {
         healthCheck.status = 'degraded';
       }
 
