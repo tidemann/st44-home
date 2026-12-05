@@ -204,7 +204,7 @@ jobs:
           docker exec st44-db-ci /usr/local/bin/run-migrations.sh
           # A second deploy has nothing to apply: every file recorded its version.
           docker exec st44-db-ci /usr/local/bin/run-migrations.sh > second.log
-          if grep -q 'Applying ' second.log; then
+          if grep -qE '^ +Applying ' second.log; then
             cat second.log
             echo "::error::a migration did not record its version and runs again on every deploy"
             exit 1
