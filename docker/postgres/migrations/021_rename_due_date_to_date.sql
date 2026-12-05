@@ -5,9 +5,18 @@
 
 BEGIN;
 
--- Rename due_date to date (simpler API)
-ALTER TABLE task_assignments 
-RENAME COLUMN due_date TO date;
+-- Rename due_date to date (simpler API).
+-- 020 already renames it, so only when due_date is still there: the runner
+-- stops on the first SQL error (ST-3460).
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'task_assignments' AND column_name = 'due_date'
+  ) THEN
+    ALTER TABLE task_assignments RENAME COLUMN due_date TO date;
+  END IF;
+END $$;
 
 -- Make child_id nullable (allow household-wide tasks)
 ALTER TABLE task_assignments 

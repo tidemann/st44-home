@@ -26,6 +26,7 @@ VALUES
   ('016', 'create_task_completions_table', NOW()),
   ('017', 'add_performance_indexes', NOW()),
   ('018', 'implement_row_level_security', NOW()),
+  ('020', 'update_task_assignments_for_generator', NOW()),
   ('021', 'rename_due_date_to_date', NOW()),
   ('022', 'add_user_id_to_children', NOW()),
   ('023', 'add_rewards_system', NOW()),
