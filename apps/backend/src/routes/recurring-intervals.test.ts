@@ -207,6 +207,27 @@ describe('Every other week and every month', () => {
       ).status,
       400,
     );
+    // 2026-02-30 rolls over to Monday 2026-03-02; it is not a real date (ST-3486)
+    assert.strictEqual(
+      (
+        await createTask('repeating', {
+          repeatDays: [6],
+          intervalWeeks: 2,
+          startWeek: '2026-02-30',
+        })
+      ).status,
+      400,
+    );
+    assert.strictEqual(
+      (
+        await createTask('monthly', {
+          dayOfMonth: 5,
+          startMonth: '2026-13',
+          assignedChildren: [emmaId],
+        })
+      ).status,
+      400,
+    );
   });
 
   test('«Denne uken» with a weekday already passed: the chore shows at once (decision 7)', async () => {

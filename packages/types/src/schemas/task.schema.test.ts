@@ -136,6 +136,29 @@ describe('TaskRuleConfigSchema', () => {
     assignedChildren: ['123e4567-e89b-12d3-a456-426614174002'],
   };
 
+  it('accepts a real Monday as startWeek and month 12 as startMonth', () => {
+    expect(
+      TaskRuleConfigSchema.safeParse({ repeatDays: [1], intervalWeeks: 2, startWeek: '2026-12-21' })
+        .success,
+    ).toBe(true);
+    expect(TaskRuleConfigSchema.safeParse({ dayOfMonth: 5, startMonth: '2026-12' }).success).toBe(
+      true,
+    );
+  });
+
+  it('rejects month 13 in startWeek and startMonth', () => {
+    expect(
+      TaskRuleConfigSchema.safeParse({ repeatDays: [1], intervalWeeks: 2, startWeek: '2026-13-01' })
+        .success,
+    ).toBe(false);
+    expect(TaskRuleConfigSchema.safeParse({ dayOfMonth: 5, startMonth: '2026-13' }).success).toBe(
+      false,
+    );
+    expect(TaskRuleConfigSchema.safeParse({ dayOfMonth: 5, startMonth: '2026-00' }).success).toBe(
+      false,
+    );
+  });
+
   it('accepts Sunday and Wednesday as due days', () => {
     expect(TaskRuleConfigSchema.safeParse({ ...weeklyRotation, dueDay: 0 }).success).toBe(true);
     expect(TaskRuleConfigSchema.safeParse({ ...weeklyRotation, dueDay: 3 }).success).toBe(true);

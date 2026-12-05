@@ -407,7 +407,8 @@ function validateTaskData(
         config.intervalWeeks === 2 &&
         (!config.startWeek ||
           !/^\d{4}-\d{2}-\d{2}$/.test(config.startWeek) ||
-          new Date(`${config.startWeek}T00:00:00Z`).getUTCDay() !== 1)
+          new Date(`${config.startWeek}T00:00:00Z`).getUTCDay() !== 1 ||
+          new Date(`${config.startWeek}T00:00:00Z`).toISOString().slice(0, 10) !== config.startWeek)
       ) {
         errors.push(
           'startWeek (the Monday of the first week, YYYY-MM-DD) required every other week',
