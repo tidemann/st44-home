@@ -55,4 +55,10 @@ describe('QuickAddModal', () => {
     expect(emittedData!.assignedChildId).toBe('test-id');
     expect(emittedData!.points).toBe(10);
   });
+
+  it('opens on «Velg person...» again after a close, not blank (ST-3477)', () => {
+    component['form'].patchValue({ name: 'Støvsuge', assignedChildId: 'test-id', points: 10 });
+    component.onClose();
+    expect(component['form'].value.assignedChildId).toBe('');
+  });
 });

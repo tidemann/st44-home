@@ -73,3 +73,21 @@ describe('ReassignTaskModal: adults can take a chore too (ST-3469)', () => {
     expect(root.querySelector('.reassign-description')?.textContent).not.toContain('barn');
   });
 });
+
+describe('ReassignTaskModal: the select opens on «Velg hvem …» (ST-3477)', () => {
+  it('shows the placeholder, not a blank field, when the popup opens', async () => {
+    const fixture = TestBed.createComponent(ReassignTaskModal);
+    fixture.componentRef.setInput('open', true);
+    fixture.componentRef.setInput('taskName', 'Støvsuge');
+    fixture.componentRef.setInput('currentChildId', 'child-1');
+    fixture.componentRef.setInput('children', [emma, jonas, ola]);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const select = (fixture.nativeElement as HTMLElement).querySelector(
+      'select',
+    ) as HTMLSelectElement;
+    expect(select.selectedIndex).toBe(0);
+    expect(select.selectedOptions[0]?.textContent?.trim()).toBe('Velg hvem …');
+  });
+});

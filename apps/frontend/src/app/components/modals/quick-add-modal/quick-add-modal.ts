@@ -87,14 +87,14 @@ export class QuickAddModal {
     });
 
     // Reset form
-    this.form.reset({ points: 5 });
+    this.form.reset({ assignedChildId: '', points: 5 });
   }
 
   /**
    * Handle modal closeRequested
    */
   onClose(): void {
-    this.form.reset({ points: 5 });
+    this.form.reset({ assignedChildId: '', points: 5 });
     this.closeRequested.emit();
   }
 
