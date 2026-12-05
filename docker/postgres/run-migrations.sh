@@ -78,16 +78,23 @@ apply_migration() {
     local migration_file=$1
     local migration_name=$(basename "$migration_file" .sql)
     
+    local output
+
     echo -n "  Applying ${migration_name}..."
-    
-    if psql -f "$migration_file" > /dev/null 2>&1; then
+
+    # Without ON_ERROR_STOP psql runs on past a failing statement and exits 0, so a
+    # broken migration showed ✓ and was retried on every deploy (ST-3460: 021).
+    # The output is kept from this one run: running the file a second time to show
+    # the error would repeat any statement that did succeed.
+    if output=$(psql -X -v ON_ERROR_STOP=1 -f "$migration_file" 2>&1); then
         echo -e " ${GREEN}✓${NC}"
         return 0
     else
         echo -e " ${RED}✗${NC}"
         echo -e "${RED}ERROR: Migration failed!${NC}"
         echo -e "${RED}File: ${migration_file}${NC}"
-        psql -f "$migration_file" 2>&1 | head -20
+        # psql stops at the failing statement, so its error is at the end.
+        echo "$output" | tail -20
         return 1
     fi
 }

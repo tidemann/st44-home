@@ -173,6 +173,64 @@ jobs:
             -v "$PWD/infra/nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
             nginx:stable-alpine nginx -t
 
+  # The deploy runs run-migrations.sh inside the database image. Without
+  # ON_ERROR_STOP a failing migration showed ✓ and the deploy went on (ST-3460:
+  # 021 failed silently on every deploy). This builds the same image, runs the
+  # runner on a fresh database, and checks that a bad migration stops it.
+  migrations:
+    name: Migration runner stops on a failing migration
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Start the database image
+        run: |
+          set -euo pipefail
+          docker build -q -t st44-db-ci docker/postgres
+          docker run -d --name st44-db-ci -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=st44 st44-db-ci
+          # The image's init.sql runs on a server without TCP; the runner connects over TCP.
+          for i in $(seq 1 60); do
+            docker exec st44-db-ci psql -h localhost -U postgres -d st44 -c 'SELECT 1' >/dev/null 2>&1 && exit 0
+            sleep 1
+          done
+          docker logs st44-db-ci
+          exit 1
+
+      - name: Every migration applies on a fresh database
+        run: |
+          set -euo pipefail
+          docker exec st44-db-ci /usr/local/bin/run-migrations.sh
+          # A second deploy has nothing to apply: every file recorded its version.
+          docker exec st44-db-ci /usr/local/bin/run-migrations.sh > second.log
+          if grep -qE '^ +Applying ' second.log; then
+            cat second.log
+            echo "::error::a migration did not record its version and runs again on every deploy"
+            exit 1
+          fi
+
+      - name: A failing migration fails the runner
+        run: |
+          set -euo pipefail
+          printf '%s\n' \
+            'CREATE TABLE st3460_before (id int);' \
+            'SELECT no_such_column FROM schema_migrations;' \
+            'CREATE TABLE st3460_after (id int);' \
+            "INSERT INTO schema_migrations (version, name) VALUES ('999', 'bad');" \
+            | docker exec -i st44-db-ci sh -c 'cat > /migrations/999_bad.sql'
+          if docker exec st44-db-ci /usr/local/bin/run-migrations.sh > bad.log 2>&1; then
+            cat bad.log
+            echo "::error::the runner exited 0 on a failing migration"
+            exit 1
+          fi
+          cat bad.log
+          grep -q '999_bad.sql' bad.log || { echo "::error::the log does not name the failing file"; exit 1; }
+          grep -q 'no_such_column' bad.log || { echo "::error::the log does not show the SQL error"; exit 1; }
+          after=$(docker exec st44-db-ci psql -h localhost -U postgres -d st44 -tAc \
+            "SELECT to_regclass('st3460_after') IS NOT NULL OR EXISTS (SELECT 1 FROM schema_migrations WHERE version = '999')")
+          [ "$after" = f ] || { echo "::error::psql ran on past the failing statement"; exit 1; }
+
   frontend:
     runs-on: ubuntu-latest
 

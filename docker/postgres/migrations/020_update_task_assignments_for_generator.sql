@@ -6,9 +6,18 @@
 
 BEGIN;
 
--- Rename due_date to date (simpler name for date range queries)
-ALTER TABLE task_assignments
-RENAME COLUMN due_date TO date;
+-- Rename due_date to date (simpler name for date range queries).
+-- Only when due_date is still there: init.sql already creates `date`, and the
+-- runner stops on the first SQL error (ST-3460).
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'task_assignments' AND column_name = 'due_date'
+  ) THEN
+    ALTER TABLE task_assignments RENAME COLUMN due_date TO date;
+  END IF;
+END $$;
 
 -- Allow NULL child_id (for unassigned/household-wide tasks)
 ALTER TABLE task_assignments
