@@ -50,7 +50,7 @@ export default async function singleTasksRoutes(fastify: FastifyInstance) {
 
       // Get child profile for current user
       const childResult = await db.query<{ id: string }>(
-        `SELECT id FROM children WHERE household_id = $1 AND user_id = $2`,
+        `SELECT id FROM children WHERE household_id = $1 AND user_id = $2 AND is_adult = FALSE`,
         [householdId, userId],
       );
 
@@ -159,7 +159,7 @@ export default async function singleTasksRoutes(fastify: FastifyInstance) {
 
       // Get child profile for current user
       const childResult = await db.query<{ id: string }>(
-        `SELECT id FROM children WHERE household_id = $1 AND user_id = $2`,
+        `SELECT id FROM children WHERE household_id = $1 AND user_id = $2 AND is_adult = FALSE`,
         [householdId, userId],
       );
 
@@ -213,7 +213,7 @@ export default async function singleTasksRoutes(fastify: FastifyInstance) {
 
       // Verify user owns this child profile
       const childResult = await db.query<{ id: string }>(
-        `SELECT id FROM children WHERE id = $1 AND household_id = $2 AND user_id = $3`,
+        `SELECT id FROM children WHERE id = $1 AND household_id = $2 AND user_id = $3 AND is_adult = FALSE`,
         [childId, householdId, userId],
       );
 
@@ -251,7 +251,7 @@ export default async function singleTasksRoutes(fastify: FastifyInstance) {
       try {
         // Get child profile and household for current user
         const childResult = await db.query<{ id: string; household_id: string }>(
-          `SELECT id, household_id FROM children WHERE user_id = $1 LIMIT 1`,
+          `SELECT id, household_id FROM children WHERE user_id = $1 AND is_adult = FALSE LIMIT 1`,
           [userId],
         );
 

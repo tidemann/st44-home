@@ -73,18 +73,23 @@ interface DeleteChildRequest {
  * Returns all children ordered by name
  */
 async function listChildren(
-  request: FastifyRequest<{ Params: HouseholdParams }>,
+  request: FastifyRequest<{
+    Params: HouseholdParams;
+    Querystring: { includeAdults?: boolean | string };
+  }>,
   reply: FastifyReply,
 ) {
   const { householdId } = request.params;
+  // ST-3442: adult profiles (parents' own chores) only when asked for
+  const includeAdults = String(request.query?.includeAdults) === 'true';
 
   try {
     const result = await db.query(
-      `SELECT id, household_id, user_id, name, birth_year, created_at, updated_at
+      `SELECT id, household_id, user_id, name, birth_year, is_adult, created_at, updated_at
        FROM children
-       WHERE household_id = $1
-       ORDER BY name ASC`,
-      [householdId],
+       WHERE household_id = $1 AND ($2::boolean OR is_adult = FALSE)
+       ORDER BY is_adult ASC, name ASC`,
+      [householdId, includeAdults],
     );
 
     const children = result.rows.map((row) => ({
@@ -94,6 +99,7 @@ async function listChildren(
       name: row.name,
       birthYear: row.birth_year,
       avatarUrl: null,
+      isAdult: row.is_adult === true,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }));
@@ -134,6 +140,7 @@ async function createChild(request: FastifyRequest<CreateChildRequest>, reply: F
       name: child.name,
       birthYear: child.birth_year,
       avatarUrl: null,
+      isAdult: child.is_adult === true,
       createdAt: child.created_at,
       updatedAt: child.created_at,
     });
@@ -170,7 +177,7 @@ async function updateChild(request: FastifyRequest<UpdateChildRequest>, reply: F
          birth_year = CASE WHEN $5::boolean THEN $2::integer ELSE birth_year END,
          updated_at = NOW()
        WHERE id = $3 AND household_id = $4
-       RETURNING id, household_id, user_id, name, birth_year, created_at, updated_at`,
+       RETURNING id, household_id, user_id, name, birth_year, is_adult, created_at, updated_at`,
       [
         validatedData.name ?? null,
         validatedData.birthYear ?? null,
@@ -197,6 +204,7 @@ async function updateChild(request: FastifyRequest<UpdateChildRequest>, reply: F
       name: child.name,
       birthYear: child.birth_year,
       avatarUrl: null,
+      isAdult: child.is_adult === true,
       createdAt: child.created_at,
       updatedAt: child.updated_at,
     });
@@ -222,7 +230,7 @@ async function getChild(request: FastifyRequest<{ Params: ChildParams }>, reply:
 
   try {
     const result = await db.query(
-      `SELECT id, household_id, user_id, name, birth_year, created_at, updated_at
+      `SELECT id, household_id, user_id, name, birth_year, is_adult, created_at, updated_at
        FROM children
        WHERE id = $1 AND household_id = $2`,
       [childId, householdId],
@@ -245,6 +253,7 @@ async function getChild(request: FastifyRequest<{ Params: ChildParams }>, reply:
       name: child.name,
       birthYear: child.birth_year,
       avatarUrl: null,
+      isAdult: child.is_adult === true,
       createdAt: child.created_at,
       updatedAt: child.updated_at,
     });
@@ -269,7 +278,7 @@ async function deleteChild(request: FastifyRequest<DeleteChildRequest>, reply: F
 
     const result = await db.query(
       `DELETE FROM children
-       WHERE id = $1 AND household_id = $2
+       WHERE id = $1 AND household_id = $2 AND is_adult = FALSE
        RETURNING id`,
       [childId, householdId],
     );
@@ -480,7 +489,7 @@ async function getMyTasks(
     const childResult = await db.query(
       `SELECT id, name, household_id
        FROM children
-       WHERE user_id = $1 AND household_id = $2`,
+       WHERE user_id = $1 AND household_id = $2 AND is_adult = FALSE`,
       [userId, householdId],
     );
 
@@ -543,11 +552,33 @@ async function getMyTasks(
       .filter((row) => row.status === 'completed')
       .reduce((sum, row) => sum + (row.points_earned ?? row.points), 0);
 
+    // ST-3442: the household's adults' chores for the same day, read-only for the child
+    const adultTasksResult = await db.query(
+      `SELECT ta.id, t.name AS title, c.name AS child_name, ta.date::text AS date, ta.status
+       FROM task_assignments ta
+       JOIN tasks t ON ta.task_id = t.id
+       JOIN children c ON c.id = ta.child_id
+       WHERE ta.household_id = $1
+         AND c.is_adult = TRUE
+         AND ta.date = $2
+         AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending')
+       ORDER BY c.name ASC, t.name ASC`,
+      [householdId, taskDate],
+    );
+    const adultTasks = adultTasksResult.rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      childName: row.child_name,
+      date: row.date,
+      status: row.status,
+    }));
+
     return reply.send({
       tasks: await withAssignmentSubtasks(db, tasks),
       totalPointsToday: totalPoints,
       completedPoints,
       childName,
+      adultTasks,
     });
   } catch (error) {
     request.log.error(error, 'Failed to get my tasks');
@@ -604,6 +635,20 @@ export default async function childrenRoutes(server: FastifyInstance) {
     totalPointsToday: z.number(),
     completedPoints: z.number(),
     childName: z.string(),
+    // ST-3442: the household's adults' chores today, read-only
+    adultTasks: z.array(
+      z.object({
+        id: z.string().uuid(),
+        title: z.string(),
+        childName: z.string(),
+        date: z.string(),
+        status: z.string(),
+      }),
+    ),
+  });
+
+  const ListChildrenQuerySchema = z.object({
+    includeAdults: z.boolean().optional(),
   });
 
   // Get my tasks (for logged-in children)
@@ -651,6 +696,7 @@ export default async function childrenRoutes(server: FastifyInstance) {
       tags: ['children'],
       security: [{ bearerAuth: [] }],
       params: zodToOpenAPI(HouseholdParamsSchema),
+      querystring: zodToOpenAPI(ListChildrenQuerySchema),
       response: {
         200: zodToOpenAPI(
           z.object({

@@ -21,6 +21,7 @@ import {
   resetPasswordSchema,
 } from '../schemas/auth.js';
 import { getEmailService } from '../services/email.service.js';
+import { ensureAdultProfile } from '../services/adult-profile.service.js';
 import {
   generateAccessToken as generateAccessTokenUtil,
   generateRefreshToken as generateRefreshTokenUtil,
@@ -34,7 +35,7 @@ const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 // A child login is made by a parent with only an e-mail, so users.first_name is empty;
 // the child's name lives on the children row. Use it so the token carries the real name.
 const FIRST_NAME_SQL = `COALESCE(NULLIF(u.first_name, ''),
-  (SELECT c.name FROM children c WHERE c.user_id = u.id LIMIT 1)) AS first_name`;
+  (SELECT c.name FROM children c WHERE c.user_id = u.id AND c.is_adult = FALSE LIMIT 1)) AS first_name`;
 
 // Helper Functions
 
@@ -233,6 +234,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                VALUES ($1, $2, $3)`,
               [householdId, user.id, invitation.role],
             );
+            await ensureAdultProfile(client, householdId, user.id);
             await client.query(
               `UPDATE invitations SET status = 'accepted', accepted_at = NOW(), updated_at = NOW()
                WHERE id = $1`,
@@ -255,6 +257,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                VALUES ($1, $2, $3)`,
               [householdId, user.id, 'admin'],
             );
+            await ensureAdultProfile(client, householdId, user.id);
           }
 
           await client.query('COMMIT');
@@ -628,6 +631,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                  VALUES ($1, $2, $3)`,
                 [invitation.household_id, userId, invitation.role],
               );
+              await ensureAdultProfile(client, invitation.household_id, userId);
               await client.query(
                 `UPDATE invitations SET status = 'accepted', accepted_at = NOW(), updated_at = NOW()
                  WHERE id = $1`,
@@ -646,6 +650,7 @@ export default async function authRoutes(fastify: FastifyInstance) {
                  VALUES ($1, $2, $3)`,
                 [newHouseholdId, userId, 'admin'],
               );
+              await ensureAdultProfile(client, newHouseholdId, userId);
             }
 
             await client.query('COMMIT');

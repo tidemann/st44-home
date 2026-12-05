@@ -160,7 +160,7 @@ export class AuthorizationService {
 
       // Get child profile linked to this user
       const childResult = await this.db.query<{ id: string }>(
-        'SELECT id FROM children WHERE user_id = $1 AND household_id = $2',
+        'SELECT id FROM children WHERE user_id = $1 AND household_id = $2 AND is_adult = FALSE',
         [userId, householdId],
       );
 
@@ -186,7 +186,7 @@ export class AuthorizationService {
    */
   async getLinkedChildId(userId: string, householdId: string): Promise<string | null> {
     const result = await this.db.query<{ id: string }>(
-      'SELECT id FROM children WHERE user_id = $1 AND household_id = $2',
+      'SELECT id FROM children WHERE user_id = $1 AND household_id = $2 AND is_adult = FALSE',
       [userId, householdId],
     );
 

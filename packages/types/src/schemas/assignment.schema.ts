@@ -24,6 +24,8 @@ export const AssignmentSchema = z.object({
   ruleType: TaskRuleTypeSchema,
   childId: z.string().uuid().nullable(),
   childName: z.string().nullable(),
+  // ST-3442: the chore belongs to a parent's adult profile (no points)
+  childIsAdult: z.boolean().optional(),
   date: z.string().date(),
   status: AssignmentStatusSchema,
   completedAt: z.string().datetime().nullable(),

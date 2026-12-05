@@ -626,6 +626,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             t.points,
             ta.child_id,
             c.name as child_name,
+            COALESCE(c.is_adult, FALSE) as child_is_adult,
             ta.date::text as date,
             ta.status,
             ta.submitted_at,
@@ -673,6 +674,8 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
           ruleType: row.rule_type,
           childId: row.child_id,
           childName: row.child_name,
+          // ST-3442: the chore belongs to a parent's adult profile (no points)
+          childIsAdult: row.child_is_adult === true,
           date: row.date,
           status: row.status,
           completedAt: row.completed_at || null,
@@ -773,7 +776,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
 
           // Verify the assignment belongs to the child linked to this user
           const childResult = await pool.query(
-            'SELECT id FROM children WHERE user_id = $1 AND household_id = $2',
+            'SELECT id FROM children WHERE user_id = $1 AND household_id = $2 AND is_adult = FALSE',
             [request.user?.userId, assignment.household_id],
           );
 
@@ -852,9 +855,11 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         const { assignmentId } = validateParams(assignmentIdParamSchema, request);
         // Fetch assignment with task details for points and authorization
         const assignmentResult = await pool.query(
-          `SELECT ta.id, ta.household_id, ta.child_id, ta.status, ta.task_id, t.points, t.rule_type
+          `SELECT ta.id, ta.household_id, ta.child_id, ta.status, ta.task_id, t.points, t.rule_type,
+                  COALESCE(c.is_adult, FALSE) AS child_is_adult
            FROM task_assignments ta
            JOIN tasks t ON ta.task_id = t.id
+           LEFT JOIN children c ON c.id = ta.child_id
            WHERE ta.id = $1`,
           [assignmentId],
         );
@@ -924,7 +929,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
 
           // Verify the assignment belongs to the child linked to this user
           const childResult = await pool.query(
-            'SELECT id FROM children WHERE user_id = $1 AND household_id = $2',
+            'SELECT id FROM children WHERE user_id = $1 AND household_id = $2 AND is_adult = FALSE',
             [request.user?.userId, assignment.household_id],
           );
 
@@ -971,6 +976,10 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
               );
             }
             pointsEarned = summary.earned;
+          }
+          // ST-3442: a parent's own chore (adult profile) earns no points
+          if (assignment.child_is_adult === true) {
+            pointsEarned = 0;
           }
 
           // Update assignment status
@@ -1116,7 +1125,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
           }
 
           const childResult = await pool.query(
-            'SELECT id FROM children WHERE user_id = $1 AND household_id = $2',
+            'SELECT id FROM children WHERE user_id = $1 AND household_id = $2 AND is_adult = FALSE',
             [request.user?.userId, assignment.household_id],
           );
 

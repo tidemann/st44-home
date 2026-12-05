@@ -51,7 +51,7 @@ export async function generateQrToken(
     const result = await pool.query(
       `UPDATE children
        SET qr_token = $1, updated_at = NOW()
-       WHERE id = $2 AND household_id = $3
+       WHERE id = $2 AND household_id = $3 AND is_adult = FALSE
        RETURNING id`,
       [token, childId, householdId],
     );
@@ -117,7 +117,7 @@ export async function validateQrToken(
         u.last_name
        FROM children c
        JOIN users u ON c.user_id = u.id
-       WHERE c.qr_token = $1 AND c.user_id IS NOT NULL`,
+       WHERE c.qr_token = $1 AND c.user_id IS NOT NULL AND c.is_adult = FALSE`,
       [token],
     );
 
@@ -178,7 +178,7 @@ export async function getQrToken(
   try {
     const result = await pool.query(
       `SELECT qr_token FROM children
-       WHERE id = $1 AND household_id = $2`,
+       WHERE id = $1 AND household_id = $2 AND is_adult = FALSE`,
       [childId, householdId],
     );
 

@@ -372,7 +372,7 @@ async function getLeaderboard(
         COUNT(tc.id) as tasks_completed
        FROM children c
        LEFT JOIN task_completions tc ON c.id = tc.child_id AND tc.completed_at >= $2
-       WHERE c.household_id = $1
+       WHERE c.household_id = $1 AND c.is_adult = FALSE
        GROUP BY c.id, c.name
        ORDER BY points DESC, tasks_completed DESC, c.name ASC`,
       [householdId, startDateStr],
@@ -431,7 +431,7 @@ async function getAchievements(
     if (request.query.userId) {
       // Verify requested child belongs to same household
       const childResult = await db.query(
-        'SELECT id FROM children WHERE id = $1 AND household_id = $2',
+        'SELECT id FROM children WHERE id = $1 AND household_id = $2 AND is_adult = FALSE',
         [request.query.userId, householdId],
       );
 
@@ -446,7 +446,7 @@ async function getAchievements(
     } else {
       // Get child profile for current user
       const childResult = await db.query(
-        'SELECT id FROM children WHERE user_id = $1 AND household_id = $2',
+        'SELECT id FROM children WHERE user_id = $1 AND household_id = $2 AND is_adult = FALSE',
         [currentUserId, householdId],
       );
 

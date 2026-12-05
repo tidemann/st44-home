@@ -244,13 +244,15 @@ describe('HouseholdRepository', () => {
 
       await repository.addMember(sampleHouseholdRow.id, 'user-123', 'parent');
 
-      assert.equal(pool.query.mock.callCount(), 1);
+      // The membership, then the parent's adult profile (ST-3442)
+      assert.equal(pool.query.mock.callCount(), 2);
       const call = pool.query.mock.calls[0];
       assert.ok(call.arguments[0].includes('INSERT INTO household_members'));
       const params = call.arguments[1] as unknown[];
       assert.equal(params[0], sampleHouseholdRow.id);
       assert.equal(params[1], 'user-123');
       assert.equal(params[2], 'parent');
+      assert.ok(pool.query.mock.calls[1].arguments[0].includes('INSERT INTO children'));
     });
   });
 

@@ -1,4 +1,9 @@
 import type { Pool, PoolClient } from 'pg';
+import {
+  ensureAdultProfile,
+  isAdultRole,
+  removeAdultProfile,
+} from '../services/adult-profile.service.js';
 import type { HouseholdRow, HouseholdMemberRow, HouseholdRole } from '../types/database.js';
 
 /**
@@ -100,7 +105,7 @@ export class HouseholdRepository {
       `SELECT
         h.id, h.name, h.created_at, h.updated_at,
         (SELECT COUNT(*) FROM household_members WHERE household_id = h.id) as member_count,
-        (SELECT COUNT(*) FROM children WHERE household_id = h.id) as children_count
+        (SELECT COUNT(*) FROM children WHERE household_id = h.id AND is_adult = FALSE) as children_count
       FROM households h
       WHERE h.id = $1`,
       [householdId],
@@ -168,7 +173,7 @@ export class HouseholdRepository {
         h.id, h.name, h.created_at, h.updated_at,
         hm.role, hm.joined_at,
         (SELECT COUNT(*) FROM household_members WHERE household_id = h.id) as member_count,
-        (SELECT COUNT(*) FROM children WHERE household_id = h.id) as children_count
+        (SELECT COUNT(*) FROM children WHERE household_id = h.id AND is_adult = FALSE) as children_count
       FROM households h
       JOIN household_members hm ON h.id = hm.household_id
       WHERE hm.user_id = $1
@@ -197,6 +202,9 @@ export class HouseholdRepository {
       'INSERT INTO household_members (household_id, user_id, role, joined_at) VALUES ($1, $2, $3, NOW())',
       [householdId, userId, role],
     );
+    if (isAdultRole(role)) {
+      await ensureAdultProfile(this.db, householdId, userId);
+    }
   }
 
   /**
@@ -207,6 +215,7 @@ export class HouseholdRepository {
       'DELETE FROM household_members WHERE household_id = $1 AND user_id = $2 RETURNING id',
       [householdId, userId],
     );
+    await removeAdultProfile(this.db, householdId, userId);
 
     return result.rows.length > 0;
   }
@@ -223,6 +232,9 @@ export class HouseholdRepository {
       'UPDATE household_members SET role = $3 WHERE household_id = $1 AND user_id = $2 RETURNING id',
       [householdId, userId, role],
     );
+    if (result.rows.length > 0 && isAdultRole(role)) {
+      await ensureAdultProfile(this.db, householdId, userId);
+    }
 
     return result.rows.length > 0;
   }

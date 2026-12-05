@@ -356,9 +356,10 @@ async function getChildRewards(request: FastifyRequest, reply: FastifyReply) {
     }
 
     // Get child record for this user
-    const childResult = await db.query('SELECT id, household_id FROM children WHERE user_id = $1', [
-      userId,
-    ]);
+    const childResult = await db.query(
+      'SELECT id, household_id FROM children WHERE user_id = $1 AND is_adult = FALSE',
+      [userId],
+    );
 
     if (childResult.rows.length === 0) {
       return reply.status(404).send({
@@ -440,9 +441,10 @@ async function redeemReward(
     }
 
     // Get child record
-    const childResult = await db.query('SELECT id, household_id FROM children WHERE user_id = $1', [
-      userId,
-    ]);
+    const childResult = await db.query(
+      'SELECT id, household_id FROM children WHERE user_id = $1 AND is_adult = FALSE',
+      [userId],
+    );
 
     if (childResult.rows.length === 0) {
       return reply.status(404).send({
@@ -575,7 +577,7 @@ async function getChildRedemptions(request: FastifyRequest, reply: FastifyReply)
        JOIN children c ON rr.child_id = c.id
        JOIN rewards r ON rr.reward_id = r.id
        LEFT JOIN users u ON rr.decided_by = u.id
-       WHERE c.user_id = $1
+       WHERE c.user_id = $1 AND c.is_adult = FALSE
        ORDER BY rr.redeemed_at DESC
        LIMIT 50`,
       [userId],
@@ -621,7 +623,7 @@ async function listRedemptions(
       JOIN rewards r ON rr.reward_id = r.id
       JOIN children c ON rr.child_id = c.id
       LEFT JOIN users u ON rr.decided_by = u.id
-      WHERE rr.household_id = $1
+      WHERE rr.household_id = $1 AND c.is_adult = FALSE
     `;
     const params: string[] = [householdId];
 

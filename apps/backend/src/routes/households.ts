@@ -14,6 +14,7 @@ import {
 } from '../middleware/household-membership.js';
 import { validateRequest, handleZodError, withTransaction } from '../utils/index.js';
 import { stripResponseValidation } from '../schemas/common.js';
+import { ensureAdultProfile, removeAdultProfile } from '../services/adult-profile.service.js';
 
 // The handlers send role and counts; the bare HouseholdSchema made the serializer drop them (ST-1076).
 export const HouseholdDetailResponseSchema = HouseholdSchema.extend({
@@ -92,6 +93,7 @@ async function createHousehold(
         'INSERT INTO household_members (household_id, user_id, role, joined_at) VALUES ($1, $2, $3, NOW())',
         [newHousehold.id, userId, 'admin'],
       );
+      await ensureAdultProfile(client, newHousehold.id, userId);
 
       return newHousehold;
     });
@@ -142,9 +144,9 @@ async function listHouseholds(request: FastifyRequest, reply: FastifyReply) {
         hm.role,
         hm.joined_at,
         (SELECT COUNT(*) FROM household_members WHERE household_id = h.id) as member_count,
-        (SELECT COUNT(*) FROM children WHERE household_id = h.id) as children_count,
+        (SELECT COUNT(*) FROM children WHERE household_id = h.id AND is_adult = FALSE) as children_count,
         (SELECT COUNT(*) FROM household_members WHERE household_id = h.id AND role = 'admin') as admin_count,
-        (SELECT c.name FROM children c WHERE c.household_id = h.id AND c.user_id = $1 LIMIT 1) as child_name
+        (SELECT c.name FROM children c WHERE c.household_id = h.id AND c.user_id = $1 AND c.is_adult = FALSE LIMIT 1) as child_name
       FROM households h
       JOIN household_members hm ON h.id = hm.household_id
       WHERE hm.user_id = $1
@@ -200,7 +202,7 @@ async function getHousehold(request: FastifyRequest<GetHouseholdRequest>, reply:
         h.created_at, 
         h.updated_at,
         (SELECT COUNT(*) FROM household_members WHERE household_id = h.id) as member_count,
-        (SELECT COUNT(*) FROM children WHERE household_id = h.id) as children_count
+        (SELECT COUNT(*) FROM children WHERE household_id = h.id AND is_adult = FALSE) as children_count
       FROM households h
       WHERE h.id = $1`,
       [id],
@@ -345,7 +347,7 @@ async function getHouseholdDashboard(
       LEFT JOIN task_assignments ta ON ta.child_id = c.id 
         AND ta.date >= date_trunc('week', CURRENT_DATE)
         AND ta.date < date_trunc('week', CURRENT_DATE) + INTERVAL '7 days'
-      WHERE c.household_id = $1
+      WHERE c.household_id = $1 AND c.is_adult = FALSE
       GROUP BY c.id, c.name
       ORDER BY c.name`,
       [id],
@@ -429,6 +431,7 @@ async function leaveHousehold(request: FastifyRequest<GetHouseholdRequest>, repl
       householdId,
       userId,
     ]);
+    await removeAdultProfile(pool, householdId, userId);
 
     return reply.status(204).send();
   } catch (error) {
@@ -492,7 +495,7 @@ async function getHouseholdMembers(
         u.email,
         COALESCE(
           NULLIF(TRIM(CONCAT_WS(' ', u.first_name, u.last_name)), ''),
-          (SELECT c.name FROM children c WHERE c.user_id = u.id LIMIT 1),
+          (SELECT c.name FROM children c WHERE c.user_id = u.id AND c.is_adult = FALSE LIMIT 1),
           u.name
         ) as display_name,
         hm.role,
@@ -526,7 +529,7 @@ async function getHouseholdMembers(
         WHERE household_id = $1 AND date = $2
         GROUP BY child_id
       ) today_stats ON c.id = today_stats.child_id
-      WHERE c.household_id = $1`,
+      WHERE c.household_id = $1 AND c.is_adult = FALSE`,
       [id, today],
     );
 

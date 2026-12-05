@@ -1,4 +1,5 @@
 import { Pool, PoolClient } from 'pg';
+import { ensureAdultProfile, isAdultRole, removeAdultProfile } from './adult-profile.service.js';
 
 /**
  * HouseholdService - Centralized household management business logic
@@ -83,6 +84,7 @@ export class HouseholdService {
         'INSERT INTO household_members (household_id, user_id, role, joined_at) VALUES ($1, $2, $3, NOW())',
         [household.id, userId, 'admin'],
       );
+      await ensureAdultProfile(client, household.id, userId);
 
       await client.query('COMMIT');
 
@@ -155,7 +157,7 @@ export class HouseholdService {
         h.created_at,
         h.updated_at,
         (SELECT COUNT(*) FROM household_members WHERE household_id = h.id) as member_count,
-        (SELECT COUNT(*) FROM children WHERE household_id = h.id) as children_count
+        (SELECT COUNT(*) FROM children WHERE household_id = h.id AND is_adult = FALSE) as children_count
       FROM households h
       WHERE h.id = $1`,
       [householdId],
@@ -221,6 +223,9 @@ export class HouseholdService {
         'INSERT INTO household_members (household_id, user_id, role, joined_at) VALUES ($1, $2, $3, NOW())',
         [householdId, userId, role],
       );
+      if (isAdultRole(role)) {
+        await ensureAdultProfile(this.db, householdId, userId);
+      }
     } catch (error) {
       // Check for unique constraint violation
       if ((error as { code?: string }).code === '23505') {
@@ -265,6 +270,7 @@ export class HouseholdService {
       'DELETE FROM household_members WHERE household_id = $1 AND user_id = $2 RETURNING id',
       [householdId, userId],
     );
+    await removeAdultProfile(this.db, householdId, userId);
 
     return result.rows.length > 0;
   }
@@ -330,7 +336,7 @@ export class HouseholdService {
         hm.role,
         hm.joined_at,
         (SELECT COUNT(*) FROM household_members WHERE household_id = h.id) as member_count,
-        (SELECT COUNT(*) FROM children WHERE household_id = h.id) as children_count
+        (SELECT COUNT(*) FROM children WHERE household_id = h.id AND is_adult = FALSE) as children_count
       FROM households h
       JOIN household_members hm ON h.id = hm.household_id
       WHERE hm.user_id = $1
@@ -392,6 +398,9 @@ export class HouseholdService {
       'UPDATE household_members SET role = $3 WHERE household_id = $1 AND user_id = $2 RETURNING id',
       [householdId, userId, newRole],
     );
+    if (result.rows.length > 0 && isAdultRole(newRole)) {
+      await ensureAdultProfile(this.db, householdId, userId);
+    }
 
     return result.rows.length > 0;
   }

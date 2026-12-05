@@ -232,7 +232,7 @@ async function getHouseholdAnalytics(
 
     // 2. Children Progress History
     const childrenResult = await db.query(
-      'SELECT id, name FROM children WHERE household_id = $1 ORDER BY name',
+      'SELECT id, name FROM children WHERE household_id = $1 AND is_adult = FALSE ORDER BY name',
       [householdId],
     );
 
@@ -371,7 +371,7 @@ async function getChildAnalytics(
 
     // Get child profile
     const childResult = await db.query(
-      'SELECT id, household_id, name FROM children WHERE user_id = $1',
+      'SELECT id, household_id, name FROM children WHERE user_id = $1 AND is_adult = FALSE',
       [userId],
     );
 

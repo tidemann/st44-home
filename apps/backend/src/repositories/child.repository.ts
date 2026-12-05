@@ -107,7 +107,7 @@ export class ChildRepository {
    */
   async findByHousehold(householdId: string): Promise<Child[]> {
     const result = await this.db.query<ChildRow>(
-      'SELECT id, household_id, user_id, name, birth_year, created_at, updated_at FROM children WHERE household_id = $1 ORDER BY name ASC',
+      'SELECT id, household_id, user_id, name, birth_year, created_at, updated_at FROM children WHERE household_id = $1 AND is_adult = FALSE ORDER BY name ASC',
       [householdId],
     );
 
@@ -132,7 +132,7 @@ export class ChildRepository {
         COALESCE(pb.points_balance, 0)::text as points_balance
       FROM children c
       LEFT JOIN child_points_balance pb ON c.id = pb.child_id
-      WHERE c.household_id = $1
+      WHERE c.household_id = $1 AND c.is_adult = FALSE
       ORDER BY c.name ASC`,
       [householdId],
     );
@@ -150,7 +150,7 @@ export class ChildRepository {
    */
   async findByUserId(userId: string): Promise<Child | null> {
     const result = await this.db.query<ChildRow>(
-      'SELECT id, household_id, user_id, name, birth_year, created_at, updated_at FROM children WHERE user_id = $1',
+      'SELECT id, household_id, user_id, name, birth_year, created_at, updated_at FROM children WHERE user_id = $1 AND is_adult = FALSE',
       [userId],
     );
 
@@ -163,7 +163,7 @@ export class ChildRepository {
    */
   async findByUserIdAndHousehold(userId: string, householdId: string): Promise<Child | null> {
     const result = await this.db.query<ChildRow>(
-      'SELECT id, household_id, user_id, name, birth_year, created_at, updated_at FROM children WHERE user_id = $1 AND household_id = $2',
+      'SELECT id, household_id, user_id, name, birth_year, created_at, updated_at FROM children WHERE user_id = $1 AND household_id = $2 AND is_adult = FALSE',
       [userId, householdId],
     );
 
@@ -291,7 +291,7 @@ export class ChildRepository {
    */
   async countByHousehold(householdId: string): Promise<number> {
     const result = await this.db.query<{ count: string }>(
-      'SELECT COUNT(*) as count FROM children WHERE household_id = $1',
+      'SELECT COUNT(*) as count FROM children WHERE household_id = $1 AND is_adult = FALSE',
       [householdId],
     );
 

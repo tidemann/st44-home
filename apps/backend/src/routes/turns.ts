@@ -93,7 +93,7 @@ export default async function turnRoutes(fastify: FastifyInstance) {
       const child = await pool.query<{ id: string; household_id: string }>(
         `SELECT c.id, c.household_id FROM children c
        JOIN household_members hm ON hm.household_id = c.household_id AND hm.user_id = c.user_id
-       WHERE c.user_id = $1 AND hm.role = 'child'
+       WHERE c.user_id = $1 AND hm.role = 'child' AND c.is_adult = FALSE
        ORDER BY hm.joined_at NULLS LAST
        LIMIT 1`,
         [request.user?.userId],
@@ -274,7 +274,7 @@ export default async function turnRoutes(fastify: FastifyInstance) {
           if (member.rows.length === 0) throw new RouteError(404, 'Unknown code');
 
           const childResult = await client.query<{ id: string }>(
-            'SELECT id FROM children WHERE user_id = $1 AND household_id = $2',
+            'SELECT id FROM children WHERE user_id = $1 AND household_id = $2 AND is_adult = FALSE',
             [userId, task.household_id],
           );
           const childId = childResult.rows[0]?.id ?? null;

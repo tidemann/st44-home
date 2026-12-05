@@ -124,7 +124,7 @@ export default async function qrAuthRoutes(fastify: FastifyInstance) {
       try {
         // Get child's household
         const childResult = await pool.query(
-          `SELECT household_id, name FROM children WHERE id = $1`,
+          `SELECT household_id, name FROM children WHERE id = $1 AND is_adult = FALSE`,
           [childId],
         );
 
@@ -171,7 +171,7 @@ export default async function qrAuthRoutes(fastify: FastifyInstance) {
       try {
         // Get child's household
         const childResult = await pool.query(
-          `SELECT household_id, name FROM children WHERE id = $1`,
+          `SELECT household_id, name FROM children WHERE id = $1 AND is_adult = FALSE`,
           [childId],
         );
 
@@ -282,7 +282,7 @@ export default async function qrAuthRoutes(fastify: FastifyInstance) {
       try {
         // Get child's household and name
         const childResult = await pool.query(
-          `SELECT household_id, name FROM children WHERE id = $1`,
+          `SELECT household_id, name FROM children WHERE id = $1 AND is_adult = FALSE`,
           [childId],
         );
 
