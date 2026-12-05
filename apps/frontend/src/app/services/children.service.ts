@@ -43,6 +43,14 @@ export class ChildrenService {
     return this.store.loadChildren(householdId);
   }
 
+  /** Children first, then the household's adults (isAdult) - for the assignee picker */
+  async listAssignees(householdId: string): Promise<Child[]> {
+    const res = await this.api.get<{ children: Child[] }>(
+      `/households/${householdId}/children?includeAdults=true`,
+    );
+    return res.children;
+  }
+
   /**
    * Add a new child to a household
    */

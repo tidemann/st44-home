@@ -187,6 +187,45 @@ export class Home implements OnInit {
   protected readonly reminders = signal<Record<string, RemindState>>({});
   protected readonly remindAnnounce = signal<string | null>(null);
 
+  /** My own adult profile (ST-3442): the one linked to my login */
+  private readonly myProfileId = computed(
+    () =>
+      this.children().find((c) => c.isAdult && c.userId === this.authService.currentUser()?.id)
+        ?.id ?? null,
+  );
+  private readonly isMine = (childId: string | null | undefined): boolean =>
+    !!childId && childId === this.myProfileId();
+
+  // «Mine oppgaver» (ST-3442 drawing 2): my turns, my open chores, then what I did today
+  protected readonly myTurns = computed(() =>
+    this.turns().filter((t) => !!t.assignmentId && this.isMine(t.turnChildId)),
+  );
+  protected readonly myOpen = computed(() =>
+    [...this.overdueTasks(), ...this.todayTasks()].filter((a) => this.isMine(a.childId)),
+  );
+  protected readonly myDone = computed(() =>
+    this.doneToday().filter((a) => this.isMine(a.childId)),
+  );
+  protected readonly hasMine = computed(
+    () => this.myTurns().length + this.myOpen().length + this.myDone().length > 0,
+  );
+
+  // The family groups leave my own chores out: they are in «Mine oppgaver»
+  protected readonly otherOverdue = computed(() =>
+    this.overdueTasks().filter((a) => !this.isMine(a.childId)),
+  );
+  protected readonly otherToday = computed(() =>
+    this.todayTasks().filter((a) => !this.isMine(a.childId)),
+  );
+  protected readonly otherDone = computed(() =>
+    this.doneToday().filter((a) => !this.isMine(a.childId)),
+  );
+  protected readonly otherTurnRows = computed(() =>
+    this.turnRows().filter((r) => !r.turn.assignmentId || !this.isMine(r.turn.turnChildId)),
+  );
+
+  protected readonly today = isoDay();
+
   protected readonly hasTodayTasks = computed(() => this.todayTasks().length > 0);
   protected readonly hasUpcomingTasks = computed(() => this.upcomingTasks().length > 0);
 
@@ -223,8 +262,9 @@ export class Home implements OnInit {
 
   /** "4 oppgaver – 40 poeng" */
   protected readonly leftToday = computed(() => {
-    const open = this.todayTasks();
-    const points = open.reduce((sum, a) => sum + (a.points ?? 0), 0);
+    // The count includes other adults' chores; the points are the children's only (ST-3442)
+    const open = this.otherToday();
+    const points = open.reduce((sum, a) => sum + (a.childIsAdult ? 0 : (a.points ?? 0)), 0);
     return $localize`:@@home.leftToday:${open.length}:count: oppgaver – ${points}:points: poeng`;
   });
 
@@ -310,9 +350,10 @@ export class Home implements OnInit {
       this.householdCount.set(households.length);
       this.households.set(households);
 
-      // Children (for the edit modal), the day, the points and tomorrow, in parallel
+      // Children and adults (for the edit modal and «Mine oppgaver»), the day, the points
+      // and tomorrow, in parallel
       const [childrenData] = await Promise.all([
-        this.childrenService.listChildren(household.id),
+        this.childrenService.listAssignees(household.id),
         this.loadDay(household.id),
         this.loadMembers(household.id),
         this.loadUpcomingTasks(household.id),
@@ -447,8 +488,54 @@ export class Home implements OnInit {
     return $localize`:@@home.upcomingMeta:${who}:who: – i morgen`;
   }
 
-  protected pointsText(a: { points?: number | null }): string {
-    return a.points != null ? $localize`:@@home.points:${a.points}:points: p` : '';
+  protected pointsText(a: { points?: number | null; childIsAdult?: boolean }): string {
+    return a.points != null && !a.childIsAdult
+      ? $localize`:@@home.points:${a.points}:points: p`
+      : '';
+  }
+
+  /** Another adult's name gets the «Voksen» chip in the meta line (ST-3442 drawing 3a) */
+  protected adultName(a: Assignment): string {
+    return a.childIsAdult ? (a.childName ?? '') : '';
+  }
+
+  /** «Mine oppgaver»: «i dag» / «forfalt i går», without my own name */
+  protected myMeta(a: Assignment): string {
+    return a.date < this.today
+      ? $localize`:@@home.myOverdueMeta:forfalt ${dayWord(a.date)}:day:`
+      : dayWord(a.date);
+  }
+
+  /** «Gjort 14.10» */
+  protected myDoneMeta(a: Assignment): string {
+    return a.completedAt
+      ? $localize`:@@home.myDoneMeta:Gjort ${doneWhen(a.completedAt)}:at:`
+      : $localize`:@@home.myDoneNoTime:Gjort`;
+  }
+
+  /** «Din tur · neste: Emma»: «Din tur» is the bold part */
+  protected myTurnMeta(t: TaskTurn): string {
+    return $localize`:@@home.myTurnMeta:· neste: ${nextInTurn(t)?.name ?? ''}:next:`;
+  }
+
+  protected doneLabel(title: string): string {
+    return $localize`:@@home.doneAria:Ferdig med ${title}:title:`;
+  }
+
+  /** «Ferdig» on my own chore: no points; the turn, if any, moves on (ST-3442) */
+  protected async onCompleteMine(assignmentId: string): Promise<void> {
+    const household = this.householdId();
+    if (!household || this.completingId()) return;
+    this.completingId.set(assignmentId);
+    try {
+      await this.taskService.completeTask(assignmentId);
+      await Promise.all([this.loadDay(household), this.loadTurns(household)]);
+    } catch (err) {
+      console.error('Failed to complete task:', err);
+      this.error.set('Failed to complete task. Please try again.');
+    } finally {
+      this.completingId.set(null);
+    }
   }
 
   protected reminderNote(a: RemindTarget) {

@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   DestroyRef,
   ElementRef,
+  computed,
   inject,
   input,
   output,
@@ -47,6 +48,15 @@ export class ChoreRow {
 
   /** Bold words before the meta line, e.g. the name in «**Emma** har turen» (ST-2075) */
   metaStrong = input<string>('');
+
+  /** An adult's name at the start of the meta line gets a «Voksen» chip after it (ST-3442) */
+  adultName = input<string>('');
+
+  protected readonly adultSplit = computed(() => {
+    const name = this.adultName();
+    const meta = this.meta();
+    return name && meta.startsWith(name) ? { name, rest: meta.slice(name.length) } : null;
+  });
 
   /** Rust border and rust meta line */
   overdue = input<boolean>(false);

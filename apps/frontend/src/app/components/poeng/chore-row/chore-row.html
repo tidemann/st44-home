@@ -149,6 +149,11 @@
       <b class="rmb">{{ metaStrong() }}</b
       >{{ ' ' }}
     }
-    {{ meta() }}</span
+    @if (adultSplit(); as s) {
+      {{ s.name }}&ngsp;<span class="adult-chip" i18n="@@assignee.adultChip">Voksen</span
+      >{{ s.rest }}
+    } @else {
+      {{ meta() }}
+    }</span
   >
 </ng-template>
