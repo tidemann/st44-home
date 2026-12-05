@@ -23,7 +23,10 @@ const meta: Meta<ChoreRow> = {
       control: 'text',
       description: 'Who and when, e.g. "Mathea – I dag"',
     },
-    adultName: { control: 'text', description: 'Adult name at the start of meta; gets a «Voksen» chip' },
+    adultName: {
+      control: 'text',
+      description: 'Adult name at the start of meta; gets a «Voksen» chip',
+    },
     metaStrong: {
       control: 'text',
       description: 'Bold words before the meta line',
