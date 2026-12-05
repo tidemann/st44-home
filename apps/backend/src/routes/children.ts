@@ -176,7 +176,7 @@ async function updateChild(request: FastifyRequest<UpdateChildRequest>, reply: F
          name = COALESCE($1, name),
          birth_year = CASE WHEN $5::boolean THEN $2::integer ELSE birth_year END,
          updated_at = NOW()
-       WHERE id = $3 AND household_id = $4
+       WHERE id = $3 AND household_id = $4 AND is_adult = FALSE
        RETURNING id, household_id, user_id, name, birth_year, is_adult, created_at, updated_at`,
       [
         validatedData.name ?? null,

@@ -5,6 +5,8 @@ import type { FastifyInstance } from 'fastify';
 import pg from 'pg';
 import { registerAndLogin } from '../test-helpers/auth.ts';
 import { ensureAdultProfile } from '../services/adult-profile.service.ts';
+import { HouseholdService } from '../services/household.service.ts';
+import { createHouseholdRepository } from '../repositories/household.repository.ts';
 
 /**
  * Chores for parents (ST-3442): every parent/admin has one adult profile in `children`
@@ -24,6 +26,7 @@ describe('Adult profiles for parent chores (ST-3442)', () => {
   let dailyTaskId: string;
   let adultAssignmentId: string;
   let emmaAssignmentId: string;
+  let turnTaskId: string;
   const userIds: string[] = [];
   const householdIds: string[] = [];
 
@@ -209,6 +212,16 @@ describe('Adult profiles for parent chores (ST-3442)', () => {
       headers: auth(parentToken),
     });
     assert.strictEqual(del.statusCode, 404);
+
+    // ...nor edited as one
+    const put = await app.inject({
+      method: 'PUT',
+      url: `/api/households/${householdId}/children/${adultId}`,
+      headers: auth(parentToken),
+      payload: { name: 'Ikke Mor' },
+    });
+    assert.strictEqual(put.statusCode, 404, put.body);
+    assert.strictEqual((await adultRows(householdId, parentId))[0].name, 'Mor');
   });
 
   test('(c) a parent completes and undoes their own chore with no points; rankings stay children only', async () => {
@@ -320,6 +333,7 @@ describe('Adult profiles for parent chores (ST-3442)', () => {
     });
     assert.strictEqual(res.statusCode, 201, res.body);
     const taskId = JSON.parse(res.body).id as string;
+    turnTaskId = taskId;
 
     const turnOf = async () => {
       const r = await app.inject({
@@ -365,6 +379,63 @@ describe('Adult profiles for parent chores (ST-3442)', () => {
     assert.strictEqual(JSON.parse(emmaTick.body).turn.nextChildName, 'Mor');
     assert.strictEqual(await balance(emma), before + 5);
     assert.strictEqual((await turnOf()).turnChildId, adultId);
+  });
+
+  test('(e2) an adult who has the turn completes it by scan, with no points', async () => {
+    const turns = await app.inject({
+      method: 'GET',
+      url: `/api/households/${householdId}/turns`,
+      headers: auth(parentToken),
+    });
+    const turn = (
+      JSON.parse(turns.body).turns as Array<{
+        taskId: string;
+        turnChildId: string;
+        scanCode: string;
+      }>
+    ).find((t) => t.taskId === turnTaskId);
+    assert.ok(turn);
+    assert.strictEqual(turn.turnChildId, adultId);
+
+    const scan = await app.inject({
+      method: 'POST',
+      url: `/api/scan/${turn.scanCode}`,
+      headers: auth(parentToken),
+    });
+    assert.strictEqual(scan.statusCode, 200, scan.body);
+    const body = JSON.parse(scan.body);
+    assert.strictEqual(body.result, 'done');
+    assert.strictEqual(body.pointsEarned, 0);
+    assert.strictEqual(body.nextChildName, 'Emma');
+    const tc = await pool.query(
+      'SELECT points_earned, child_id FROM task_completions WHERE task_assignment_id = $1',
+      [body.assignmentId],
+    );
+    assert.strictEqual(tc.rows[0].child_id, adultId);
+    assert.strictEqual(tc.rows[0].points_earned, 0);
+    assert.strictEqual(await balance(adultId), 0);
+
+    // A second tap is the same scan, not «parent»
+    const again = await app.inject({
+      method: 'POST',
+      url: `/api/scan/${turn.scanCode}`,
+      headers: auth(parentToken),
+    });
+    assert.strictEqual(again.statusCode, 200, again.body);
+    assert.strictEqual(JSON.parse(again.body).result, 'done');
+    assert.strictEqual(JSON.parse(again.body).assignmentId, body.assignmentId);
+
+    // Emma's scan still pays her
+    const before = await balance(emma);
+    const emmaScan = await app.inject({
+      method: 'POST',
+      url: `/api/scan/${turn.scanCode}`,
+      headers: auth(emmaToken),
+    });
+    assert.strictEqual(emmaScan.statusCode, 200, emmaScan.body);
+    assert.strictEqual(JSON.parse(emmaScan.body).result, 'done');
+    assert.strictEqual(JSON.parse(emmaScan.body).pointsEarned, 5);
+    assert.strictEqual(await balance(emma), before + 5);
   });
 
   test("(f) the child's my-tasks carries the parents' chores of the day, read-only", async () => {
@@ -501,5 +572,134 @@ describe('Adult profiles for parent chores (ST-3442)', () => {
     });
     assert.strictEqual(leave.statusCode, 204, leave.body);
     assert.strictEqual((await adultRows(householdId, far.id)).length, 0);
+  });
+
+  test('household analytics leave adult chores out of totals and points', async () => {
+    const analytics = async () => {
+      const r = await app.inject({
+        method: 'GET',
+        url: `/api/households/${householdId}/analytics?period=week`,
+        headers: auth(parentToken),
+      });
+      assert.strictEqual(r.statusCode, 200, r.body);
+      return JSON.parse(r.body);
+    };
+    const before = await analytics();
+    assert.ok(before.periodComparison.current.totalTasks > 0);
+
+    // A completed adult chore with no completion row: the t.points fallback would count 7
+    const task = await pool.query(
+      `INSERT INTO tasks (household_id, name, points, rule_type, active)
+       VALUES ($1, 'Vaske bil', 7, 'daily', true) RETURNING id`,
+      [householdId],
+    );
+    await pool.query(
+      `INSERT INTO task_assignments (household_id, task_id, child_id, date, status)
+       VALUES ($1, $2, $3, $4, 'completed')`,
+      [householdId, task.rows[0].id, adultId, today],
+    );
+
+    const after = await analytics();
+    assert.deepStrictEqual(after.periodComparison, before.periodComparison);
+    assert.ok(
+      !after.taskPopularity.some((t: { taskId: string }) => t.taskId === task.rows[0].id),
+      'an adult-only chore is not in the popularity list',
+    );
+  });
+
+  test('a role change converts the one profile: child <-> parent, in one transaction', async () => {
+    const service = new HouseholdService(pool);
+    const profiles = async (uid: string) =>
+      (
+        await pool.query(
+          'SELECT id, is_adult FROM children WHERE household_id = $1 AND user_id = $2',
+          [householdId, uid],
+        )
+      ).rows as Array<{ id: string; is_adult: boolean }>;
+
+    // A child member with a linked child profile and a chore
+    const ola = await register('ola', 'Ola');
+    await service.addMember(householdId, ola.id, 'child');
+    assert.strictEqual((await profiles(ola.id)).length, 0, 'a child member gets no adult profile');
+    const olaChild = (
+      await pool.query(
+        `INSERT INTO children (household_id, user_id, name) VALUES ($1, $2, 'Ola') RETURNING id`,
+        [householdId, ola.id],
+      )
+    ).rows[0].id as string;
+    const olaChore = (
+      await pool.query(
+        `INSERT INTO task_assignments (household_id, task_id, child_id, date, status)
+         VALUES ($1, $2, $3, $4, 'pending') RETURNING id`,
+        [householdId, dailyTaskId, olaChild, today],
+      )
+    ).rows[0].id as string;
+
+    // child -> parent: the same row becomes the adult profile, the chore stays
+    assert.strictEqual(await service.updateMemberRole(householdId, ola.id, 'parent'), true);
+    assert.deepStrictEqual(await profiles(ola.id), [{ id: olaChild, is_adult: true }]);
+
+    // parent -> child: the same row is a child again; the chore stays and earns points
+    assert.strictEqual(await service.updateMemberRole(householdId, ola.id, 'child'), true);
+    assert.deepStrictEqual(await profiles(ola.id), [{ id: olaChild, is_adult: false }]);
+    const chore = await pool.query('SELECT child_id FROM task_assignments WHERE id = $1', [
+      olaChore,
+    ]);
+    assert.strictEqual(chore.rows[0].child_id, olaChild);
+
+    // The repository path does the same; a member with no row gets one inserted
+    const repo = createHouseholdRepository(pool);
+    const kari = await register('kari', 'Kari');
+    await repo.addMember(householdId, kari.id, 'child');
+    assert.strictEqual((await profiles(kari.id)).length, 0);
+    assert.strictEqual(await repo.updateMemberRole(householdId, kari.id, 'admin'), true);
+    const kariRows = await profiles(kari.id);
+    assert.strictEqual(kariRows.length, 1);
+    assert.strictEqual(kariRows[0].is_adult, true);
+    assert.strictEqual(await repo.updateMemberRole(householdId, kari.id, 'child'), true);
+    assert.deepStrictEqual(await profiles(kari.id), [{ id: kariRows[0].id, is_adult: false }]);
+    assert.strictEqual(await repo.updateMemberRole(householdId, kari.id, 'parent'), true);
+    assert.deepStrictEqual(await profiles(kari.id), [{ id: kariRows[0].id, is_adult: true }]);
+
+    // Removing a member takes the adult profile with the membership
+    assert.strictEqual(await repo.removeMember(householdId, kari.id), true);
+    assert.strictEqual((await profiles(kari.id)).length, 0);
+    assert.strictEqual(await service.removeMember(householdId, ola.id), true);
+    const olaMember = await pool.query(
+      'SELECT 1 FROM household_members WHERE household_id = $1 AND user_id = $2',
+      [householdId, ola.id],
+    );
+    assert.strictEqual(olaMember.rows.length, 0);
+  });
+
+  test('a failed profile write rolls the membership back', async () => {
+    const service = new HouseholdService(pool);
+    const per = await register('per', 'Per');
+    // Make the adult-profile insert fail for this user only (id is a uuid from the DB)
+    await pool.query(`
+      CREATE OR REPLACE FUNCTION adult_chores_test_fail() RETURNS TRIGGER AS $$
+      BEGIN
+        IF NEW.is_adult AND NEW.user_id = '${per.id}'::uuid THEN
+          RAISE EXCEPTION 'forced failure';
+        END IF;
+        RETURN NEW;
+      END; $$ LANGUAGE plpgsql`);
+    await pool.query(`CREATE TRIGGER adult_chores_test_fail BEFORE INSERT ON children
+      FOR EACH ROW EXECUTE FUNCTION adult_chores_test_fail()`);
+    try {
+      await assert.rejects(service.addMember(householdId, per.id, 'parent'), /forced failure/);
+      await assert.rejects(
+        createHouseholdRepository(pool).addMember(householdId, per.id, 'parent'),
+        /forced failure/,
+      );
+    } finally {
+      await pool.query('DROP TRIGGER IF EXISTS adult_chores_test_fail ON children');
+      await pool.query('DROP FUNCTION IF EXISTS adult_chores_test_fail()');
+    }
+    const member = await pool.query(
+      'SELECT 1 FROM household_members WHERE household_id = $1 AND user_id = $2',
+      [householdId, per.id],
+    );
+    assert.strictEqual(member.rows.length, 0, 'no membership without its profile');
   });
 });

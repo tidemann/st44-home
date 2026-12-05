@@ -426,12 +426,14 @@ async function leaveHousehold(request: FastifyRequest<GetHouseholdRequest>, repl
       });
     }
 
-    // Remove user from household
-    await db.query('DELETE FROM household_members WHERE household_id = $1 AND user_id = $2', [
-      householdId,
-      userId,
-    ]);
-    await removeAdultProfile(pool, householdId, userId);
+    // Remove user from household, and their adult profile with it (one transaction)
+    await withTransaction(pool, async (client) => {
+      await client.query('DELETE FROM household_members WHERE household_id = $1 AND user_id = $2', [
+        householdId,
+        userId,
+      ]);
+      await removeAdultProfile(client, householdId, userId);
+    });
 
     return reply.status(204).send();
   } catch (error) {

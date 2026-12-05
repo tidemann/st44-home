@@ -168,7 +168,8 @@ async function getHouseholdAnalytics(
 
     // Points are what the child really got (task_completions.points_earned; a part-approved chore
     // earns less). SUM over no completion row is NULL, so COALESCE falls back to the chore's
-    // points. Same in every points sum below (ST-2104).
+    // points. Same in every points sum below (ST-2104). Adult profiles' chores are left out
+    // of these child-facing numbers, so the t.points fallback never applies to an adult (ST-3442).
     // 1. Period Comparison (current vs previous)
     const currentPeriodResult = await db.query(
       `SELECT
@@ -179,7 +180,8 @@ async function getHouseholdAnalytics(
       JOIN tasks t ON ta.task_id = t.id
       WHERE ta.household_id = $1
         AND ta.date >= $2::date
-        AND ta.date < $3::date`,
+        AND ta.date < $3::date
+        AND NOT EXISTS (SELECT 1 FROM children ac WHERE ac.id = ta.child_id AND ac.is_adult)`,
       [householdId, startDate, endDate],
     );
 
@@ -192,7 +194,8 @@ async function getHouseholdAnalytics(
       JOIN tasks t ON ta.task_id = t.id
       WHERE ta.household_id = $1
         AND ta.date >= $2::date
-        AND ta.date < $3::date`,
+        AND ta.date < $3::date
+        AND NOT EXISTS (SELECT 1 FROM children ac WHERE ac.id = ta.child_id AND ac.is_adult)`,
       [householdId, previousStartDate, previousEndDate],
     );
 
@@ -308,6 +311,7 @@ async function getHouseholdAnalytics(
       LEFT JOIN task_assignments ta ON t.id = ta.task_id
         AND ta.date >= $2::date
         AND ta.date < $3::date
+        AND NOT EXISTS (SELECT 1 FROM children ac WHERE ac.id = ta.child_id AND ac.is_adult)
       WHERE t.household_id = $1 AND t.active = true
       GROUP BY t.id, t.name
       HAVING COUNT(ta.id) > 0

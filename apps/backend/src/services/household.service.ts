@@ -1,5 +1,10 @@
 import { Pool, PoolClient } from 'pg';
-import { ensureAdultProfile, isAdultRole, removeAdultProfile } from './adult-profile.service.js';
+import {
+  ensureAdultProfile,
+  removeAdultProfile,
+  syncProfileWithRole,
+} from './adult-profile.service.js';
+import { withTransaction } from '../utils/transaction.js';
 
 /**
  * HouseholdService - Centralized household management business logic
@@ -219,13 +224,14 @@ export class HouseholdService {
    */
   async addMember(householdId: string, userId: string, role: HouseholdRole): Promise<void> {
     try {
-      await this.db.query(
-        'INSERT INTO household_members (household_id, user_id, role, joined_at) VALUES ($1, $2, $3, NOW())',
-        [householdId, userId, role],
-      );
-      if (isAdultRole(role)) {
-        await ensureAdultProfile(this.db, householdId, userId);
-      }
+      await withTransaction(this.db, async (client) => {
+        await client.query(
+          'INSERT INTO household_members (household_id, user_id, role, joined_at) VALUES ($1, $2, $3, NOW())',
+          [householdId, userId, role],
+        );
+        // No role check here: ensureAdultProfile's SQL is the authoritative one (ST-3442)
+        await ensureAdultProfile(client, householdId, userId);
+      });
     } catch (error) {
       // Check for unique constraint violation
       if ((error as { code?: string }).code === '23505') {
@@ -266,13 +272,15 @@ export class HouseholdService {
       }
     }
 
-    const result = await this.db.query(
-      'DELETE FROM household_members WHERE household_id = $1 AND user_id = $2 RETURNING id',
-      [householdId, userId],
-    );
-    await removeAdultProfile(this.db, householdId, userId);
+    return withTransaction(this.db, async (client) => {
+      const result = await client.query(
+        'DELETE FROM household_members WHERE household_id = $1 AND user_id = $2 RETURNING id',
+        [householdId, userId],
+      );
+      await removeAdultProfile(client, householdId, userId);
 
-    return result.rows.length > 0;
+      return result.rows.length > 0;
+    });
   }
 
   /**
@@ -394,15 +402,18 @@ export class HouseholdService {
       }
     }
 
-    const result = await this.db.query(
-      'UPDATE household_members SET role = $3 WHERE household_id = $1 AND user_id = $2 RETURNING id',
-      [householdId, userId, newRole],
-    );
-    if (result.rows.length > 0 && isAdultRole(newRole)) {
-      await ensureAdultProfile(this.db, householdId, userId);
-    }
+    return withTransaction(this.db, async (client) => {
+      const result = await client.query(
+        'UPDATE household_members SET role = $3 WHERE household_id = $1 AND user_id = $2 RETURNING id',
+        [householdId, userId, newRole],
+      );
+      // The profile's is_adult follows the new role; the role check is in its SQL (ST-3442)
+      if (result.rows.length > 0) {
+        await syncProfileWithRole(client, householdId, userId);
+      }
 
-    return result.rows.length > 0;
+      return result.rows.length > 0;
+    });
   }
 
   /**
