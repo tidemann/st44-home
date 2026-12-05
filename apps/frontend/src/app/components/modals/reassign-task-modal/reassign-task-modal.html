@@ -15,7 +15,7 @@
         appDidditMenu
         id="child-select"
         name="childId"
-        [ngModel]="selectedChildId()"
+        [ngModel]="selectedChildId() ?? ''"
         (ngModelChange)="onChildChange($event)"
         required
         [class.error]="!!error()"
