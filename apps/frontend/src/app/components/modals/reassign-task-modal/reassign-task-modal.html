@@ -6,11 +6,11 @@
 >
   <div class="reassign-form">
     <p class="reassign-description" i18n="@@reassignModal.description">
-      Tilordne <strong>{{ taskName() }}</strong> til et annet barn.
+      Tilordne <strong>{{ taskName() }}</strong> til en annen.
     </p>
 
     <div class="form-group">
-      <label for="child-select" i18n="@@reassignModal.selectChildLabel">Velg barn</label>
+      <label for="child-select" i18n="@@reassignModal.selectChildLabel">Velg hvem</label>
       <select
         appDidditMenu
         id="child-select"
@@ -23,11 +23,22 @@
         [attr.aria-describedby]="error() ? 'child-select-error' : null"
       >
         <option value="" disabled selected i18n="@@reassignModal.chooseChildPlaceholder">
-          Velg et barn...
+          Velg hvem …
         </option>
         @for (child of children(); track child.id) {
           @if (child.id !== currentChildId()) {
-            <option [value]="child.id">{{ child.name }}</option>
+            <!-- An adult reads «Ola (Voksen)» in the phone picker and gets the «Voksen» chip in the
+              desktop menu, as in the assignee picker (ST-3469) -->
+            <option
+              [value]="child.id"
+              [attr.data-name]="child.isAdult ? child.name : null"
+              [attr.data-chip]="child.isAdult ? adultChip : null"
+            >
+              {{ child.name }}
+              @if (child.isAdult) {
+                &ngsp;(<ng-container i18n="@@assignee.adultChip">Voksen</ng-container>)
+              }
+            </option>
           }
         }
       </select>

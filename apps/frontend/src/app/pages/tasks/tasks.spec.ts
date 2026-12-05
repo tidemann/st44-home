@@ -3,7 +3,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, ActivatedRoute } from '@angular/router';
 import { signal } from '@angular/core';
 import { of, throwError } from 'rxjs';
+import { By } from '@angular/platform-browser';
 import { Tasks } from './tasks';
+import { ReassignTaskModal } from '../../components/modals/reassign-task-modal/reassign-task-modal';
 import { TaskService } from '../../services/task.service';
 import { ChildrenService } from '../../services/children.service';
 import { HouseholdDayService } from '../../services/household-day.service';
@@ -430,6 +432,17 @@ describe('Tasks (Poeng task list)', () => {
       expect(mockTaskService.reassignTask).toHaveBeenCalledWith('open-emma', 'child-2');
       expect(component['reassignOpen']()).toBe(false);
       expect(component['reassigning']()).toBeNull();
+    });
+
+    it('offers the adults in the Bytt popup too (ST-3469)', async () => {
+      const ola: Child = { ...emma, id: 'adult-1', name: 'Ola', isAdult: true };
+      mockChildren.listAssignees.mockResolvedValue([emma, jonas, ola]);
+      await component['loadTasks']();
+      fixture.detectChanges();
+
+      const popup = fixture.debugElement.query(By.directive(ReassignTaskModal))
+        .componentInstance as ReassignTaskModal;
+      expect(popup.children().map((c) => c.id)).toEqual(['child-1', 'child-2', 'adult-1']);
     });
   });
 

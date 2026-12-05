@@ -8,8 +8,8 @@ import { isDesktopSignal } from '../../../utils/desktop-query';
 /**
  * Reassign Task Modal
  *
- * Allows users to reassign a task assignment to a different child.
- * Shows a dropdown of available children in the household.
+ * Allows users to reassign a task assignment to someone else: a child or, since ST-3469,
+ * one of the household's adults (Stig's decision 4 for chores for parents).
  *
  * Emits the selected child ID when reassignment is confirmed.
  */
@@ -23,6 +23,8 @@ import { isDesktopSignal } from '../../../utils/desktop-query';
 export class ReassignTaskModal {
   /** Popup rule 4 is desktop-only: on the phone the main action still waits for a valid form */
   protected readonly desktop = isDesktopSignal();
+  /** The desktop menu's chip after an adult's name, the same word as the assignee picker's */
+  protected readonly adultChip = $localize`:@@assignee.adultChip:Voksen`;
   /**
    * Whether the modal is open
    */
@@ -39,7 +41,7 @@ export class ReassignTaskModal {
   currentChildId = input<string | null>(null);
 
   /**
-   * Available children to reassign to
+   * Who can take the chore: the children first, then the adults (isAdult)
    */
   children = input<Child[]>([]);
 
@@ -80,7 +82,7 @@ export class ReassignTaskModal {
     // ST-1430 rule 4: the action is never pale — it is checked on the press, and the
     // error shows under the field (the login page's pattern).
     if (!childId) {
-      this.error.set($localize`:@@reassignModal.chooseChildError:Velg et barn`);
+      this.error.set($localize`:@@reassignModal.chooseChildError:Velg hvem som skal ha oppgaven`);
       return;
     }
 

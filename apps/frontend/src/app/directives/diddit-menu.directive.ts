@@ -74,7 +74,15 @@ export class DidditMenu {
       item.className = 'diddit-menu-option';
       item.setAttribute('role', 'option');
       item.setAttribute('aria-selected', String(option.value === this.select.value));
-      item.textContent = option.textContent;
+      // An option with data-chip shows data-name and the chip, as the pickers draw «Voksen» (ST-3469)
+      const chip = option.dataset['chip'];
+      item.textContent = chip ? (option.dataset['name'] ?? '') : (option.textContent?.trim() ?? '');
+      if (chip) {
+        const tag = document.createElement('span');
+        tag.className = 'adult-chip';
+        tag.textContent = chip;
+        item.appendChild(tag);
+      }
       item.addEventListener('mousedown', (event) => event.preventDefault());
       item.addEventListener('click', () => this.choose(index));
       item.addEventListener('mousemove', () => this.setActive(index));
