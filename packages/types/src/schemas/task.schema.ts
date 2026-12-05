@@ -52,7 +52,7 @@ export const TaskRuleConfigSchema = z
     // For repeating every other week: Monday (YYYY-MM-DD) of the first week with the chore
     startWeek: z
       .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/)
       .optional(),
 
     // For monthly: the date (1-31); a shorter month uses its last day (ST-3467)
@@ -61,7 +61,7 @@ export const TaskRuleConfigSchema = z
     // For monthly: the month (YYYY-MM) the first in assignedChildren has the chore. Set by the server.
     startMonth: z
       .string()
-      .regex(/^\d{4}-\d{2}$/)
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
       .optional(),
 
     // For single tasks: optional deadline
