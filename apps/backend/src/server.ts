@@ -306,11 +306,8 @@ async function buildApp() {
     },
   );
 
-  // Without the migration files the newest-migration check below cannot run
+  // Read once: the image's migration files do not change while it runs
   const newestMigration = newestMigrationVersion();
-  if (newestMigration === null) {
-    fastify.log.warn('No migration files found: /health/database cannot check the schema version');
-  }
 
   // Database health check with schema validation
   fastify.get('/health/database', async (request, reply) => {
@@ -367,15 +364,20 @@ async function buildApp() {
       }
 
       // A half-applied schema must fail the deploy, which reads this endpoint (ST-3456).
-      // An error here is unhealthy too: a 200 would let the deploy pass.
+      // An error here is unhealthy too, and so are missing migration files (a Dockerfile
+      // without the COPY): a 200 would let the deploy pass.
       try {
+        if (newestMigration === null) {
+          throw new Error('no migration files found');
+        }
         const missing = await missingLatestMigration(pool, newestMigration);
         if (missing) {
           healthCheck.migrations.warning = `Newest migration ${missing} is not in schema_migrations`;
           healthCheck.status = 'unhealthy';
         }
       } catch (error) {
-        healthCheck.migrations.warning = 'Could not check the newest migration';
+        const reason = error instanceof Error ? error.message : 'unknown error';
+        healthCheck.migrations.warning = `Could not check the newest migration: ${reason}`;
         healthCheck.status = 'unhealthy';
       }
 
