@@ -38,6 +38,7 @@ import {
   mondayOf,
   nextMonthlyDate,
   nextWeekDates,
+  oneFullStop,
   passedDays,
   shortDates,
 } from '../../../utils/chore-dates';
@@ -271,9 +272,11 @@ export class TaskFormModal {
     if (!first) return '';
     const head = shortDates(first, this.og, true);
     const later = rest.flat().slice(0, 2);
-    return later.length > 0
-      ? $localize`:@@taskFormModal.nextWeeks:Neste gang: ${head}:first:, så ${shortDates(later, this.og, false)}:later:.`
-      : $localize`:@@taskFormModal.nextWeeksOne:Neste gang: ${head}:first:.`;
+    return oneFullStop(
+      later.length > 0
+        ? $localize`:@@taskFormModal.nextWeeks:Neste gang: ${head}:first:, så ${shortDates(later, this.og, false)}:later:.`
+        : $localize`:@@taskFormModal.nextWeeksOne:Neste gang: ${head}:first:.`,
+    );
   }
 
   /** Decision 7: «Denne uken» with a weekday that is already over this week */

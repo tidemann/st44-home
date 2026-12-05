@@ -109,3 +109,8 @@ export function longDate(day: string): string {
   const date = utc(day);
   return `${LONG_WEEKDAY.format(date)} ${date.getUTCDate()}. ${LONG_MONTH.format(date)}`;
 }
+
+/** «… og 2. jan..» → «… og 2. jan.»: a month abbreviation's full stop ends the sentence */
+export function oneFullStop(text: string): string {
+  return text.endsWith('..') ? text.slice(0, -1) : text;
+}

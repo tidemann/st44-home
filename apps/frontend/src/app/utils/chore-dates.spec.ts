@@ -4,6 +4,7 @@ import {
   monthlyDate,
   nextMonthlyDate,
   nextWeekDates,
+  oneFullStop,
   passedDays,
   shortDates,
 } from './chore-dates';
@@ -48,5 +49,16 @@ describe('chore-dates (ST-3467)', () => {
     expect(nextMonthlyDate(31, TODAY)).toBe('2026-12-31');
     expect(nextMonthlyDate(5, TODAY)).toBe('2026-12-05');
     expect(longDate('2027-01-01')).toBe('fredag 1. januar');
+  });
+});
+
+describe('oneFullStop', () => {
+  it('drops the second full stop after a short month name', () => {
+    expect(oneFullStop('Neste gang: lør. 5. des., så 19. des. og 2. jan..')).toBe(
+      'Neste gang: lør. 5. des., så 19. des. og 2. jan.',
+    );
+  });
+  it('leaves a sentence with one full stop alone', () => {
+    expect(oneFullStop('Neste gang: lør. 5. mars.')).toBe('Neste gang: lør. 5. mars.');
   });
 });
