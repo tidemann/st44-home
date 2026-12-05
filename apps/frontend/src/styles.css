@@ -532,6 +532,18 @@ h6 {
   font-weight: 800;
 }
 
+/* «Voksen» after an adult's name, the assignee picker's chip (ST-3469) */
+.diddit-menu-option .adult-chip {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--color-surface-muted, #ecebe6);
+  color: var(--color-text, #1d1d1b);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
 /* The date menu (appDidditDate): the month as a grid of days, the time, «Ferdig» */
 .diddit-date {
   max-height: none;

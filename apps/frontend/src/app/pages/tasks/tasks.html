@@ -479,7 +479,7 @@
     [open]="reassignOpen()"
     [taskName]="reassigning()?.title ?? ''"
     [currentChildId]="reassigning()?.childId ?? null"
-    [children]="children()"
+    [children]="assignees()"
     (closeRequested)="closeReassign()"
     (reassigned)="onReassignConfirm($event)"
   />
