@@ -189,3 +189,17 @@ export const EtterTurScanned: Story = {
     turnTo: 'Jonas',
   },
 };
+
+/** A parent's own chore (ST-3442 drawing 2B): no «+N poeng», the turn went on */
+export const ParentChore: Story = {
+  args: {
+    title: 'Tømme oppvaskmaskin',
+    doneAt: '15.30',
+    points: 0,
+    showPoints: false,
+    childName: 'Kari',
+    goal: null,
+    next: null,
+    turnTo: 'Emma',
+  },
+};
