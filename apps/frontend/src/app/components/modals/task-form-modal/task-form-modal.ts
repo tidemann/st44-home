@@ -33,6 +33,15 @@ import {
 } from '../../subtask-list/subtask-list';
 import { HouseholdDayService } from '../../../services/household-day.service';
 import { TurnService } from '../../../services/turn.service';
+import {
+  longDate,
+  mondayOf,
+  nextMonthlyDate,
+  nextWeekDates,
+  passedDays,
+  shortDates,
+} from '../../../utils/chore-dates';
+import { isoDay } from '../../../utils/poeng-format';
 
 /**
  * Mode for the task form
@@ -165,6 +174,12 @@ export class TaskFormModal {
       description: $localize`:@@taskFormModal.typeRepeatingDescription:på valgte ukedager`,
     },
     {
+      // ST-3467, drawing 2 on ST-3461
+      value: 'monthly',
+      label: $localize`:@@taskFormModal.typeMonthly:Hver måned`,
+      description: $localize`:@@taskFormModal.typeMonthlyDescription:på en dato`,
+    },
+    {
       value: 'weekly_rotation',
       label: $localize`:@@taskFormModal.typeRotation:Ukesrotasjon`,
       description: $localize`:@@taskFormModal.typeRotationDescription:barna bytter på`,
@@ -229,6 +244,81 @@ export class TaskFormModal {
     label: $localize`:@@taskFormModal.dueDayOption:hver ${day.label}:day:`,
   }));
 
+  /** «Dato» for a monthly chore (ST-3467): «den 1. hver måned» … «den 31. hver måned» */
+  readonly monthDays = Array.from({ length: 31 }, (_, i) => ({
+    value: String(i + 1),
+    label: $localize`:@@taskFormModal.monthDayOption:den ${i + 1}:day:. hver måned`,
+  }));
+
+  /** «Faste dager» (ST-3467): the Monday of the first chore week, kept from a saved chore */
+  protected readonly keptStartWeek = signal<string | null>(null);
+
+  private readonly og = $localize`:@@taskFormModal.and:og`;
+
+  /** Every other week: the Monday the chore counts from */
+  private startWeek(): string {
+    return (
+      this.keptStartWeek() ??
+      mondayOf(isoDay(), this.form.controls.firstWeek.value === 'next' ? 1 : 0)
+    );
+  }
+
+  /** Every other week: «Neste gang: lør. 5. des., så 19. des. og 2. jan.» */
+  protected nextWeeksLine(): string {
+    const days = this.repeatDaysArray.value as number[];
+    if (days.length === 0) return '';
+    const [first, ...rest] = nextWeekDates(days, 2, this.startWeek(), isoDay());
+    if (!first) return '';
+    const head = shortDates(first, this.og, true);
+    const later = rest.flat().slice(0, 2);
+    return later.length > 0
+      ? $localize`:@@taskFormModal.nextWeeks:Neste gang: ${head}:first:, så ${shortDates(later, this.og, false)}:later:.`
+      : $localize`:@@taskFormModal.nextWeeksOne:Neste gang: ${head}:first:.`;
+  }
+
+  /** Decision 7: «Denne uken» with a weekday that is already over this week */
+  protected passedDayHint(): boolean {
+    return (
+      !this.keptStartWeek() &&
+      this.form.controls.firstWeek.value === 'this' &&
+      passedDays(this.repeatDaysArray.value as number[], mondayOf(isoDay()), isoDay())
+    );
+  }
+
+  /** Monthly: «Neste gang: fredag 1. januar. Står åpen i 7 dager.» */
+  protected nextMonthLine(): string {
+    const date = longDate(nextMonthlyDate(Number(this.form.controls.dayOfMonth.value), isoDay()));
+    return $localize`:@@taskFormModal.nextMonth:Neste gang: ${date}:date:. Står åpen i 7 dager.`;
+  }
+
+  /** Monthly, the 29th-31st: what a shorter month does */
+  protected shortMonthHint(): string | null {
+    const day = Number(this.form.controls.dayOfMonth.value);
+    if (day < 29) return null;
+    return day === 31
+      ? $localize`:@@taskFormModal.shortMonth31:Måneder uten den 31. får oppgaven på siste dag i måneden, for eksempel 30. april og 28. februar.`
+      : $localize`:@@taskFormModal.shortMonth:Måneder uten den ${day}:day:. får oppgaven på siste dag i måneden, for eksempel 28. februar.`;
+  }
+
+  /** The ticked people in list order: that is the order they take turns in */
+  private orderedAssignees(): string[] {
+    const ticked = new Set(this.assignedChildrenArray.value as string[]);
+    const known = this.children().map((c) => c.id);
+    return [
+      ...known.filter((id) => ticked.has(id)),
+      ...[...ticked].filter((id) => !known.includes(id)),
+    ];
+  }
+
+  /** «De bytter på, én gang hver: Emma → Jonas → Kari.» with two or more ticked */
+  protected turnsLine(): string | null {
+    const names = this.orderedAssignees()
+      .map((id) => this.children().find((c) => c.id === id)?.name)
+      .filter((n): n is string => !!n);
+    if (names.length < 2) return null;
+    return $localize`:@@taskFormModal.turnsLine:De bytter på, én gang hver: ${names.join(' → ')}:names:.`;
+  }
+
   /** The line under «Frist»: «Oppgaven er forfalt først når søndagen er over.» */
   protected dueDayHint(): string {
     const day = DUE_DAY_DEFINITE[Number(this.form.controls.dueDay.value)] ?? DUE_DAY_DEFINITE[0];
@@ -246,6 +336,10 @@ export class TaskFormModal {
     deadline: [''],
     rotationType: ['alternating' as 'alternating' | 'odd_even_week'],
     dueDay: ['0'],
+    // ST-3467: «Hvor ofte?», «Første gang», «Dato»
+    intervalWeeks: ['1' as '1' | '2'],
+    firstWeek: ['this' as 'this' | 'next'],
+    dayOfMonth: ['1'],
     repeatDays: this.fb.array<number>([]),
     assignedChildren: this.fb.array<string>([]),
   });
@@ -443,10 +537,15 @@ export class TaskFormModal {
         rotationType: rotationType,
         dueDay: String(ruleConfig.dueDay ?? 0),
         deadline: '',
+        // Existing chores open as «Hver uke»
+        intervalWeeks: ruleConfig.intervalWeeks === 2 ? '2' : '1',
+        firstWeek: 'this',
+        dayOfMonth: String(ruleConfig.dayOfMonth ?? 1),
       },
       { emitEvent: false },
     );
 
+    this.keptStartWeek.set(ruleConfig.intervalWeeks === 2 ? (ruleConfig.startWeek ?? null) : null);
     this.setSubtasks((task.subtasks ?? []).map((s) => subtaskDraft(s.name, s.points, s.id)));
 
     // Update validators for current rule type
@@ -527,9 +626,13 @@ export class TaskFormModal {
         deadline: '',
         rotationType: 'alternating',
         dueDay: '0',
+        intervalWeeks: '1',
+        firstWeek: 'this',
+        dayOfMonth: '1',
       },
       { emitEvent: false },
     );
+    this.keptStartWeek.set(null);
 
     this.setSubtasks([]);
     this.updateValidators('daily');
@@ -545,6 +648,12 @@ export class TaskFormModal {
     assignedChildren.clear({ emitEvent: false });
     ids.forEach((id) => assignedChildren.push(this.fb.control(id), { emitEvent: false }));
     assignedChildren.updateValueAndValidity();
+  }
+
+  /** «Hvor ofte?»: a saved start week only lasts while the chore stays every other week */
+  protected setIntervalWeeks(value: '1' | '2'): void {
+    this.form.controls.intervalWeeks.setValue(value);
+    if (value === '1') this.keptStartWeek.set(null);
   }
 
   protected setOddEven(on: boolean): void {
@@ -728,9 +837,20 @@ export class TaskFormModal {
         return assignedChildren.length > 0 ? { assignedChildren } : { assignedChildren: [] };
 
       case 'repeating':
+        // ST-3467: every other week counts from a Monday; they take turns in list order
         return {
           repeatDays: this.repeatDaysArray.value as number[],
-          assignedChildren,
+          assignedChildren: this.orderedAssignees(),
+          ...(this.form.controls.intervalWeeks.value === '2' && {
+            intervalWeeks: 2,
+            startWeek: this.startWeek(),
+          }),
+        };
+
+      case 'monthly':
+        return {
+          dayOfMonth: Number(this.form.controls.dayOfMonth.value),
+          assignedChildren: this.orderedAssignees(),
         };
 
       case 'weekly_rotation':

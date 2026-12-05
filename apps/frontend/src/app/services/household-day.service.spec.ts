@@ -38,9 +38,7 @@ describe('HouseholdDayService', () => {
     expect(get).toHaveBeenCalledWith(
       `/households/h1/assignments?date=${isoDay()}&days=${daysToSunday() + 1}`,
     );
-    expect(get).toHaveBeenCalledWith(
-      `/households/h1/assignments?date=${isoDay(-7)}&days=7&status=pending`,
-    );
+    expect(get).toHaveBeenCalledWith(`/households/h1/assignments?date=${isoDay(-7)}&days=7`);
   });
 
   it('keeps only open chores from before today as overdue, oldest first', async () => {
@@ -49,7 +47,7 @@ describe('HouseholdDayService', () => {
     const older = assignment({ title: 'Eldre', date: isoDay(-3) });
     get.mockImplementation((url: string) =>
       Promise.resolve({
-        assignments: url.includes('status=pending') ? [yesterday, today, older] : [today],
+        assignments: url.includes(`date=${isoDay(-7)}`) ? [yesterday, today, older] : [today],
       }),
     );
 
@@ -67,7 +65,7 @@ describe('HouseholdDayService', () => {
     const dailyOld = assignment({ title: 'Daglig eldre', date: isoDay(-3) });
     get.mockImplementation((url: string) =>
       Promise.resolve({
-        assignments: url.includes('status=pending')
+        assignments: url.includes(`date=${isoDay(-7)}`)
           ? [forgotten, older, dailyOld]
           : [later, dailyLater],
       }),

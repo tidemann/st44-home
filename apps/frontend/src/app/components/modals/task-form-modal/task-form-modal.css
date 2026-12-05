@@ -41,7 +41,35 @@
   margin-top: var(--space-xs);
 }
 
+/* «Hvor ofte?» and «Første gang» (ST-3467): two halves, 44 px like every pill here */
+.choice-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+}
+
+.choice-pill {
+  min-height: 44px;
+  padding: 0 var(--space-md);
+  background: var(--color-surface);
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-full);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.choice-pill.selected {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: white;
+}
+
 .day-pill {
+  min-height: 44px;
+  min-width: 44px;
   padding: var(--space-sm) var(--space-md);
   background: var(--color-surface);
   border: 2px solid var(--hairline);

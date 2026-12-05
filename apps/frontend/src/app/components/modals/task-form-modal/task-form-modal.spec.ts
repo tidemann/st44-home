@@ -89,7 +89,7 @@ describe('TaskFormModal', () => {
     });
 
     it('should have all task type options', () => {
-      expect(component.taskTypes.length).toBe(5);
+      expect(component.taskTypes.length).toBe(6);
       expect(component.taskTypes.map((t) => t.value)).toEqual([
         'daily',
         'repeating',
