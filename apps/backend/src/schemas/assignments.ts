@@ -169,6 +169,11 @@ const getHouseholdAssignmentsSchemaBase = {
               },
               completedAt: { ...timestampSchema, nullable: true },
               createdAt: timestampSchema,
+              dueDate: {
+                ...dateSchema,
+                nullable: true,
+                description: 'Last day of a 7-day chore (every other week, monthly)',
+              },
               points: { type: 'integer', minimum: 0, description: 'Points the chore is worth' },
               subtasks: assignmentSubtasksSchema,
               submittedAt: { ...timestampSchema, nullable: true },

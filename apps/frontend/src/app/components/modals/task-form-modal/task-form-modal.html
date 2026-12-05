@@ -137,6 +137,32 @@
 
       <!-- Repeating: Day Selection -->
       @if (ruleType === 'repeating') {
+        <!-- «Hvor ofte?» (ST-3467, drawing 1 on ST-3461) -->
+        <fieldset class="form-group">
+          <legend class="form-label" i18n="@@taskFormModal.howOftenLabel">Hvor ofte? *</legend>
+          <div class="choice-pills">
+            <button
+              type="button"
+              class="choice-pill"
+              [class.selected]="form.controls.intervalWeeks.value === '1'"
+              [attr.aria-pressed]="form.controls.intervalWeeks.value === '1'"
+              (click)="setIntervalWeeks('1')"
+              i18n="@@taskFormModal.everyWeek"
+            >
+              Hver uke
+            </button>
+            <button
+              type="button"
+              class="choice-pill"
+              [class.selected]="form.controls.intervalWeeks.value === '2'"
+              [attr.aria-pressed]="form.controls.intervalWeeks.value === '2'"
+              (click)="setIntervalWeeks('2')"
+              i18n="@@taskFormModal.everyOtherWeek"
+            >
+              Annenhver uke
+            </button>
+          </div>
+        </fieldset>
         <fieldset class="form-group">
           <legend class="form-label" i18n="@@taskFormModal.selectDaysLabel">Velg dager *</legend>
           <div class="day-pills">
@@ -164,6 +190,63 @@
             </div>
           }
         </fieldset>
+        @if (form.controls.intervalWeeks.value === '2') {
+          @if (!keptStartWeek()) {
+            <fieldset class="form-group">
+              <legend class="form-label" i18n="@@taskFormModal.firstWeekLabel">
+                Første gang *
+              </legend>
+              <div class="choice-pills">
+                <button
+                  type="button"
+                  class="choice-pill"
+                  [class.selected]="form.controls.firstWeek.value === 'this'"
+                  [attr.aria-pressed]="form.controls.firstWeek.value === 'this'"
+                  (click)="form.controls.firstWeek.setValue('this')"
+                  i18n="@@taskFormModal.thisWeek"
+                >
+                  Denne uken
+                </button>
+                <button
+                  type="button"
+                  class="choice-pill"
+                  [class.selected]="form.controls.firstWeek.value === 'next'"
+                  [attr.aria-pressed]="form.controls.firstWeek.value === 'next'"
+                  (click)="form.controls.firstWeek.setValue('next')"
+                  i18n="@@taskFormModal.nextWeek"
+                >
+                  Neste uke
+                </button>
+              </div>
+            </fieldset>
+          }
+          @if (passedDayHint()) {
+            <p class="form-hint" i18n="@@taskFormModal.passedDayHint">
+              En valgt dag har vært denne uken. Oppgaven vises med en gang og står åpen i 7 dager.
+            </p>
+          }
+          @if (nextWeeksLine(); as line) {
+            <p class="form-hint">{{ line }}</p>
+          }
+        }
+      }
+
+      <!-- «Hver måned - på en dato» (ST-3467, drawing 2 on ST-3461) -->
+      @if (ruleType === 'monthly') {
+        <div class="form-group">
+          <label class="form-label" for="day-of-month" i18n="@@taskFormModal.dayOfMonthLabel"
+            >Dato *</label
+          >
+          <select appDidditMenu id="day-of-month" class="form-select" formControlName="dayOfMonth">
+            @for (day of monthDays; track day.value) {
+              <option [value]="day.value">{{ day.label }}</option>
+            }
+          </select>
+          @if (shortMonthHint(); as hint) {
+            <p class="form-hint">{{ hint }}</p>
+          }
+          <p class="form-hint">{{ nextMonthLine() }}</p>
+        </div>
       }
 
       <!-- Weekly Rotation: the day it is due (ST-2143, sheet 2 on ST-2142), the same control
@@ -292,7 +375,7 @@
       }
 
       <!-- Daily/Repeating: Optional Children Assignment -->
-      @if (ruleType === 'daily' || ruleType === 'repeating') {
+      @if (ruleType === 'daily' || ruleType === 'repeating' || ruleType === 'monthly') {
         <fieldset class="form-group">
           <legend class="form-label">
             <span i18n="@@taskFormModal.assignToChildrenLabel">Tildel til</span>
@@ -324,6 +407,9 @@
               </p>
             }
           </div>
+          @if (ruleType !== 'daily' && turnsLine(); as line) {
+            <p class="form-hint">{{ line }}</p>
+          }
           @if (hasAdults()) {
             <p class="adult-hint" i18n="@@assignee.noPointsHint">Voksne får ikke poeng.</p>
           }

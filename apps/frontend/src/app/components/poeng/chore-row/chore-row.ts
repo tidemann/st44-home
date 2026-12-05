@@ -36,6 +36,7 @@ export const LONG_PRESS_SLOP_PX = 10;
   templateUrl: './chore-row.html',
   styleUrl: './chore-row.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.wrap-meta]': 'wrapMeta()' },
 })
 export class ChoreRow {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -90,6 +91,9 @@ export class ChoreRow {
    * action on line 2, from 34 px. The meta line wraps there instead of being cut
    */
   turn = input<boolean>(false);
+
+  /** The meta line wraps instead of being cut with «…» («Alle oppgaver», ST-3467) */
+  wrapMeta = input<boolean>(false);
 
   /** Ticked the box */
   check = output<void>();

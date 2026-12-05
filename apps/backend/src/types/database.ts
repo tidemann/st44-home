@@ -129,7 +129,13 @@ export interface ChildRow {
 // Tasks
 // ============================================================================
 
-export type TaskRuleType = 'weekly_rotation' | 'repeating' | 'daily' | 'single' | 'next_in_line';
+export type TaskRuleType =
+  | 'weekly_rotation'
+  | 'repeating'
+  | 'daily'
+  | 'single'
+  | 'next_in_line'
+  | 'monthly';
 export type TaskRotationType = 'odd_even_week' | 'alternating';
 
 /**

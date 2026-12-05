@@ -71,7 +71,7 @@
             <app-chore-row
               [title]="task.title"
               [meta]="myMeta(task)"
-              [overdue]="task.date < today"
+              [overdue]="(task.dueDate ?? task.date) < today"
               [checkable]="true"
               [busy]="completingId() === task.id"
               [note]="subtaskNote(task)"

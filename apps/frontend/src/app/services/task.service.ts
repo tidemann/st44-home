@@ -49,6 +49,8 @@ export interface MyTaskAssignment {
   /** Weekly chores read «Frist søndag» (ST-2143) */
   ruleType?: string;
   date: string;
+  /** Last day of an every-other-week or monthly chore's 7 days (ST-3467); null for others */
+  dueDate?: string | null;
   status: 'pending' | 'completed' | 'overdue';
   completedAt: string | null;
   // Sub-tasks with what the child did (ST-2074); [] for a normal chore

@@ -262,7 +262,7 @@ describe('Tasks (Poeng task list)', () => {
     it('marks the chore under Alle oppgaver too', () => {
       expect(component['templateMeta'](orphan)).toBe('Uten barn – velg et nytt');
       // A parent deletes by name: the children still on it are named (ST-1343)
-      expect(component['templateMeta'](shared)).toBe('Gjentas – Jonas');
+      expect(component['templateMeta'](shared)).toBe('Hver dag – Jonas');
     });
 
     it('opens the chore for editing when tapped', () => {
@@ -301,11 +301,11 @@ describe('Tasks (Poeng task list)', () => {
 
       it('does not list a chore for an adult only under Mangler barn', () => {
         expect(component['noChildTasks']().map((t) => t.id)).toEqual(['task-orphan']);
-        expect(component['templateMeta'](adultOnly)).toBe('Gjentas – Ola');
+        expect(component['templateMeta'](adultOnly)).toBe('Hver uke: mandag – Ola');
       });
 
       it('names both the child and the adult on a shared chore', () => {
-        expect(component['templateMeta'](childAndAdult)).toBe('Gjentas – Emma, Ola');
+        expect(component['templateMeta'](childAndAdult)).toBe('Hver dag – Emma, Ola');
       });
     });
   });
@@ -336,7 +336,17 @@ describe('Tasks (Poeng task list)', () => {
       expect(component['points'](10)).toBe('10 p');
       expect(component['points'](undefined)).toBe('');
       expect(component['templateMeta']({ ...task, ruleType: 'single' })).toBe('Én gang');
-      expect(component['templateMeta'](task)).toBe('Gjentas');
+      expect(component['templateMeta'](task)).toBe('Hver dag');
+      expect(
+        component['templateMeta']({
+          ...task,
+          ruleType: 'repeating',
+          ruleConfig: { repeatDays: [6], intervalWeeks: 2, startWeek: '2026-11-23' },
+        }),
+      ).toBe('Annenhver uke: lørdag');
+      expect(
+        component['templateMeta']({ ...task, ruleType: 'monthly', ruleConfig: { dayOfMonth: 1 } }),
+      ).toBe('Hver måned: den 1.');
     });
   });
 

@@ -81,7 +81,7 @@ describe('ChildDashboardComponent', () => {
 
   async function render(): Promise<HTMLElement> {
     fixture = TestBed.createComponent(ChildDashboardComponent);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 6; i++) {
       fixture.detectChanges();
       await fixture.whenStable();
     }

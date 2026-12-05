@@ -23,6 +23,7 @@ import {
 import { householdChildParamsSchema } from '../schemas/validation.js';
 import { stripResponseValidation } from '../schemas/common.js';
 import { withAssignmentSubtasks } from '../services/subtasks.js';
+import { WINDOW_DUE_DATE_SQL } from '../services/recurrence.js';
 import bcrypt from 'bcrypt';
 
 /**
@@ -514,6 +515,7 @@ async function getMyTasks(
         t.points,
         t.rule_type,
         ta.date::text as date,
+        ${WINDOW_DUE_DATE_SQL} AS due_date,
         ta.status,
         ta.submitted_at,
         tc.completed_at,
@@ -527,6 +529,9 @@ async function getMyTasks(
            ta.date = $3
            OR ($4 AND t.rule_type = 'weekly_rotation' AND ta.date > $3
                AND ta.date <= $3::date + (7 - EXTRACT(ISODOW FROM $3::date))::int)
+           -- ST-3467: an every-other-week or monthly chore stays open for 7 days
+           OR ($4 AND ta.date < $3 AND ta.date >= $3::date - 6 AND ${WINDOW_DUE_DATE_SQL} IS NOT NULL
+               AND (ta.status = 'pending' OR tc.completed_at::date = $3::date))
          )
          AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending')
        ORDER BY t.name ASC`,
@@ -540,6 +545,7 @@ async function getMyTasks(
       points: row.points,
       ruleType: row.rule_type,
       date: row.date,
+      dueDate: row.due_date ?? null,
       status: row.status,
       completedAt: row.completed_at ? row.completed_at.toISOString() : null,
       submittedAt: row.submitted_at ? row.submitted_at.toISOString() : null,
@@ -623,6 +629,7 @@ export default async function childrenRoutes(server: FastifyInstance) {
     points: z.number(),
     ruleType: z.string(),
     date: z.string(),
+    dueDate: z.string().nullable(),
     status: z.enum(['pending', 'completed', 'overdue']),
     completedAt: z.string().nullable(),
     // Chores with sub-tasks (ST-2074)

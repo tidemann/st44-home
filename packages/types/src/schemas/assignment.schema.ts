@@ -27,6 +27,8 @@ export const AssignmentSchema = z.object({
   // ST-3442: the chore belongs to a parent's adult profile (no points)
   childIsAdult: z.boolean().optional(),
   date: z.string().date(),
+  // ST-3467: last day of an every-other-week or monthly chore's 7 days («Frist»); null for others
+  dueDate: z.string().date().nullable().optional(),
   status: AssignmentStatusSchema,
   completedAt: z.string().datetime().nullable(),
   createdAt: z.string().datetime(),
