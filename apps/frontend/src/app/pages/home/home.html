@@ -203,7 +203,9 @@
               [meta]="doneMeta(task)"
               [adultName]="adultName(task)"
               [done]="true"
-              [points]="(task.points ?? null) !== null && !task.childIsAdult ? '+' + task.points : ''"
+              [points]="
+                (task.points ?? null) !== null && !task.childIsAdult ? '+' + task.points : ''
+              "
               [openable]="true"
               (open)="onEditTask(task.id)"
             />

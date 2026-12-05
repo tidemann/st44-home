@@ -167,7 +167,12 @@
                     (change)="onChildChange(child.id, $any($event.target).checked)"
                     [attr.aria-label]="'Tildel til ' + child.name"
                   />
-                  <span class="assignee-name"><span class="child-name">{{ child.name }}</span>@if (child.isAdult) {<span class="adult-chip" i18n="@@assignee.adultChip">Voksen</span>}</span>
+                  <span class="assignee-name"
+                    ><span class="child-name">{{ child.name }}</span>
+                    @if (child.isAdult) {
+                      <span class="adult-chip" i18n="@@assignee.adultChip">Voksen</span>
+                    }
+                  </span>
                 </label>
               }
               @if (children().length === 0) {
@@ -176,7 +181,9 @@
                 </p>
               }
             </div>
-            @if (hasAdults()) {<p class="adult-hint" i18n="@@assignee.noPointsHint">Voksne får ikke poeng.</p>}
+            @if (hasAdults()) {
+              <p class="adult-hint" i18n="@@assignee.noPointsHint">Voksne får ikke poeng.</p>
+            }
             @if (form.controls.assignedChildren.invalid && form.controls.assignedChildren.touched) {
               <div class="form-error" role="alert">
                 @if (ruleType === 'weekly_rotation') {

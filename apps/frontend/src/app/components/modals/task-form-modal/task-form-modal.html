@@ -261,7 +261,12 @@
                   [attr.aria-label]="'Legg til ' + child.name + ' som kandidat'"
                 />
                 <span class="box" aria-hidden="true"></span>
-                <span class="assignee-name"><span class="child-name">{{ child.name }}</span>@if (child.isAdult) {<span class="adult-chip" i18n="@@assignee.adultChip">Voksen</span>}</span>
+                <span class="assignee-name"
+                  ><span class="child-name">{{ child.name }}</span>
+                  @if (child.isAdult) {
+                    <span class="adult-chip" i18n="@@assignee.adultChip">Voksen</span>
+                  }
+                </span>
               </label>
             }
             @if (children().length === 0) {
@@ -270,7 +275,9 @@
               </p>
             }
           </div>
-          @if (hasAdults()) {<p class="adult-hint" i18n="@@assignee.noPointsHint">Voksne får ikke poeng.</p>}
+          @if (hasAdults()) {
+            <p class="adult-hint" i18n="@@assignee.noPointsHint">Voksne får ikke poeng.</p>
+          }
           @if (assignedChildrenArray.length === 0) {
             <div
               class="form-hint"
@@ -303,7 +310,12 @@
                   [attr.aria-label]="'Tildel til ' + child.name"
                 />
                 <span class="box" aria-hidden="true"></span>
-                <span class="assignee-name"><span class="child-name">{{ child.name }}</span>@if (child.isAdult) {<span class="adult-chip" i18n="@@assignee.adultChip">Voksen</span>}</span>
+                <span class="assignee-name"
+                  ><span class="child-name">{{ child.name }}</span>
+                  @if (child.isAdult) {
+                    <span class="adult-chip" i18n="@@assignee.adultChip">Voksen</span>
+                  }
+                </span>
               </label>
             }
             @if (children().length === 0) {
@@ -312,7 +324,9 @@
               </p>
             }
           </div>
-          @if (hasAdults()) {<p class="adult-hint" i18n="@@assignee.noPointsHint">Voksne får ikke poeng.</p>}
+          @if (hasAdults()) {
+            <p class="adult-hint" i18n="@@assignee.noPointsHint">Voksne får ikke poeng.</p>
+          }
           @if (childrenGone() && assignedChildrenArray.length === 0) {
             <div
               class="form-hint"
