@@ -113,9 +113,9 @@ export class Tasks implements OnInit {
   protected readonly assignees = signal<Child[]>([]);
   /** Active task templates («Alle oppgaver») */
   protected readonly templates = computed(() => this.taskService.tasks().filter((t) => t.active));
-  /** Recurring tasks whose chosen children were all deleted: no new days until edited */
+  /** Recurring tasks whose chosen people (children or adults) were all deleted: no new days until edited */
   protected readonly noChildTasks = computed(() =>
-    this.templates().filter((t) => hasNoChildrenLeft(t, this.children())),
+    this.templates().filter((t) => hasNoChildrenLeft(t, this.assignees())),
   );
 
   /** The selected child chip; null is «Alle» */
@@ -423,7 +423,7 @@ export class Tasks implements OnInit {
           : $localize`:@@tasks.ruleRepeat:Gjentas`;
     // A parent deletes by name: «Gjentas – Jonas» says whose chore it is (ST-1343)
     const ids = t.ruleConfig?.assignedChildren ?? [];
-    const names = this.children()
+    const names = this.assignees()
       .filter((c) => ids.includes(c.id))
       .map((c) => c.name);
     return names.length > 0 ? `${rule} – ${names.join(', ')}` : rule;
