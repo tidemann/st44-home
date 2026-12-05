@@ -116,8 +116,10 @@ main() {
     echo "  Applied migrations: ${applied_count}"
     echo ""
     
-    # Get migration files
-    migration_files=$(find "$MIGRATIONS_DIR" -name "*.sql" -not -name "TEMPLATE.sql" | sort)
+    # Get migration files. rollback/ holds the NNN_down.sql undo scripts: they share
+    # the version prefix of their migration, so a scan that reaches them runs the undo
+    # straight after the migration it undoes (ST-3453: 063_down ran on deploy).
+    migration_files=$(find "$MIGRATIONS_DIR" -name "*.sql" -not -name "TEMPLATE.sql" -not -path "*/rollback/*" | sort)
     total_files=$(echo "$migration_files" | grep -c '^')
     echo "  Available migrations: ${total_files}"
     echo ""
