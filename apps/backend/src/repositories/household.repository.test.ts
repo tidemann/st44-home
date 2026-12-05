@@ -12,9 +12,10 @@ import { HouseholdRepository, type CreateHouseholdDto } from './household.reposi
 // Mock Pool implementation
 function createMockPool() {
   const queryMock = mock.fn();
+  // Transactions take a client from the pool; it shares the pool's query mock
   return {
     query: queryMock,
-    connect: mock.fn(),
+    connect: mock.fn(async () => ({ query: queryMock, release: mock.fn() })),
     end: mock.fn(),
   };
 }
@@ -244,13 +245,16 @@ describe('HouseholdRepository', () => {
 
       await repository.addMember(sampleHouseholdRow.id, 'user-123', 'parent');
 
-      assert.equal(pool.query.mock.callCount(), 1);
-      const call = pool.query.mock.calls[0];
-      assert.ok(call.arguments[0].includes('INSERT INTO household_members'));
-      const params = call.arguments[1] as unknown[];
+      // One transaction: the membership, then the parent's adult profile (ST-3442)
+      const sql = pool.query.mock.calls.map((c) => String(c.arguments[0]));
+      assert.equal(sql[0], 'BEGIN');
+      assert.ok(sql[1].includes('INSERT INTO household_members'));
+      const params = pool.query.mock.calls[1].arguments[1] as unknown[];
       assert.equal(params[0], sampleHouseholdRow.id);
       assert.equal(params[1], 'user-123');
       assert.equal(params[2], 'parent');
+      assert.ok(sql.some((q) => q.includes('INSERT INTO children')));
+      assert.equal(sql[sql.length - 1], 'COMMIT');
     });
   });
 

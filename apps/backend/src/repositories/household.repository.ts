@@ -1,4 +1,10 @@
 import type { Pool, PoolClient } from 'pg';
+import {
+  ensureAdultProfile,
+  inTransaction,
+  removeAdultProfile,
+  syncProfileWithRole,
+} from '../services/adult-profile.service.js';
 import type { HouseholdRow, HouseholdMemberRow, HouseholdRole } from '../types/database.js';
 
 /**
@@ -100,7 +106,7 @@ export class HouseholdRepository {
       `SELECT
         h.id, h.name, h.created_at, h.updated_at,
         (SELECT COUNT(*) FROM household_members WHERE household_id = h.id) as member_count,
-        (SELECT COUNT(*) FROM children WHERE household_id = h.id) as children_count
+        (SELECT COUNT(*) FROM children WHERE household_id = h.id AND is_adult = FALSE) as children_count
       FROM households h
       WHERE h.id = $1`,
       [householdId],
@@ -168,7 +174,7 @@ export class HouseholdRepository {
         h.id, h.name, h.created_at, h.updated_at,
         hm.role, hm.joined_at,
         (SELECT COUNT(*) FROM household_members WHERE household_id = h.id) as member_count,
-        (SELECT COUNT(*) FROM children WHERE household_id = h.id) as children_count
+        (SELECT COUNT(*) FROM children WHERE household_id = h.id AND is_adult = FALSE) as children_count
       FROM households h
       JOIN household_members hm ON h.id = hm.household_id
       WHERE hm.user_id = $1
@@ -193,22 +199,29 @@ export class HouseholdRepository {
    * Add a member to a household
    */
   async addMember(householdId: string, userId: string, role: HouseholdRole): Promise<void> {
-    await this.db.query(
-      'INSERT INTO household_members (household_id, user_id, role, joined_at) VALUES ($1, $2, $3, NOW())',
-      [householdId, userId, role],
-    );
+    await inTransaction(this.db, async (db) => {
+      await db.query(
+        'INSERT INTO household_members (household_id, user_id, role, joined_at) VALUES ($1, $2, $3, NOW())',
+        [householdId, userId, role],
+      );
+      // No role check here: ensureAdultProfile's SQL is the authoritative one (ST-3442)
+      await ensureAdultProfile(db, householdId, userId);
+    });
   }
 
   /**
    * Remove a member from a household
    */
   async removeMember(householdId: string, userId: string): Promise<boolean> {
-    const result = await this.db.query(
-      'DELETE FROM household_members WHERE household_id = $1 AND user_id = $2 RETURNING id',
-      [householdId, userId],
-    );
+    return inTransaction(this.db, async (db) => {
+      const result = await db.query(
+        'DELETE FROM household_members WHERE household_id = $1 AND user_id = $2 RETURNING id',
+        [householdId, userId],
+      );
+      await removeAdultProfile(db, householdId, userId);
 
-    return result.rows.length > 0;
+      return result.rows.length > 0;
+    });
   }
 
   /**
@@ -219,12 +232,18 @@ export class HouseholdRepository {
     userId: string,
     role: HouseholdRole,
   ): Promise<boolean> {
-    const result = await this.db.query(
-      'UPDATE household_members SET role = $3 WHERE household_id = $1 AND user_id = $2 RETURNING id',
-      [householdId, userId, role],
-    );
+    return inTransaction(this.db, async (db) => {
+      const result = await db.query(
+        'UPDATE household_members SET role = $3 WHERE household_id = $1 AND user_id = $2 RETURNING id',
+        [householdId, userId, role],
+      );
+      // The profile's is_adult follows the new role; the role check is in its SQL (ST-3442)
+      if (result.rows.length > 0) {
+        await syncProfileWithRole(db, householdId, userId);
+      }
 
-    return result.rows.length > 0;
+      return result.rows.length > 0;
+    });
   }
 
   /**

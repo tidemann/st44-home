@@ -6,6 +6,7 @@ import { validateHouseholdMembership } from '../middleware/household-membership.
 import { validateCanInvite } from '../middleware/invitation-auth.js';
 import { getEmailService } from '../services/email.service.js';
 import { withTransaction } from '../utils/index.js';
+import { ensureAdultProfile } from '../services/adult-profile.service.js';
 
 /**
  * Custom error for transaction validation failures
@@ -470,6 +471,8 @@ async function acceptInvitation(
          VALUES ($1, $2, $3, NOW())`,
         [invitation.household_id, userId, invitation.role],
       );
+      // ST-3442: a parent/admin gets an adult profile (no-op for a child)
+      await ensureAdultProfile(client, invitation.household_id, userId);
 
       // Update invitation status
       await client.query(

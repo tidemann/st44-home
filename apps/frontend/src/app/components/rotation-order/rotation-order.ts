@@ -66,6 +66,7 @@ export class RotationOrder {
 
   /** Every child in the household, in household order */
   readonly children = input<Child[]>([]);
+  protected hasAdults = computed(() => this.children().some((c) => c.isAdult));
   /** Ticked children, in rotation order */
   readonly order = input<string[]>([]);
   /** The odd/even switch as the parent left it; it only counts with exactly two children */

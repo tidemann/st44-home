@@ -25,7 +25,10 @@ describe('Tasks (Poeng task list)', () => {
     reassignTask: ReturnType<typeof vi.fn>;
     bulkDeleteTasks: ReturnType<typeof vi.fn>;
   };
-  let mockChildren: { listChildren: ReturnType<typeof vi.fn> };
+  let mockChildren: {
+    listChildren: ReturnType<typeof vi.fn>;
+    listAssignees: ReturnType<typeof vi.fn>;
+  };
   let mockDay: { load: ReturnType<typeof vi.fn> };
   let mockRouter: { navigate: ReturnType<typeof vi.fn> };
   let queryParams: Record<string, string>;
@@ -91,7 +94,10 @@ describe('Tasks (Poeng task list)', () => {
       reassignTask: vi.fn().mockReturnValue(of({})),
       bulkDeleteTasks: vi.fn().mockReturnValue(of({ deleted: [], failed: [] })),
     };
-    mockChildren = { listChildren: vi.fn().mockResolvedValue([emma, jonas]) };
+    mockChildren = {
+      listChildren: vi.fn().mockResolvedValue([emma, jonas]),
+      listAssignees: vi.fn().mockResolvedValue([emma, jonas]),
+    };
     mockDay = {
       load: vi.fn().mockResolvedValue({ today: [...day.today], overdue: [...day.overdue] }),
     };

@@ -14,6 +14,8 @@ export const ChildSchema = z.object({
   name: z.string().min(1).max(255),
   birthYear: z.number().int().min(1900).max(new Date().getFullYear()).nullable().optional(),
   avatarUrl: z.string().url().nullable().optional(),
+  // ST-3442: an adult profile is a parent's own profile for parent chores (no points)
+  isAdult: z.boolean().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });

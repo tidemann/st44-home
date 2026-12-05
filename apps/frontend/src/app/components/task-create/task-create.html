@@ -167,7 +167,7 @@
       <div class="form-group">
         <fieldset>
           <legend>
-            <span i18n="@@taskCreate.assignChildrenLegend">Tildel til barn</span>
+            <span i18n="@@taskCreate.assignChildrenLegend">Tildel til</span>
             <span class="required">*</span>
             @if (ruleType === 'weekly_rotation') {
               <span class="help" i18n="@@taskCreate.selectTwoPlus">(Velg 2+ for rotasjon)</span>
@@ -182,10 +182,18 @@
                   (change)="onChildChange(child.id, $any($event.target).checked)"
                   [attr.aria-label]="'Tildel til ' + child.name"
                 />
-                {{ child.name }}
+                <span class="assignee-name"
+                  ><span class="child-name">{{ child.name }}</span>
+                  @if (child.isAdult) {
+                    <span class="adult-chip" i18n="@@assignee.adultChip">Voksen</span>
+                  }
+                </span>
               </label>
             }
           </div>
+          @if (hasAdults()) {
+            <p class="adult-hint" i18n="@@assignee.noPointsHint">Voksne får ikke poeng.</p>
+          }
           @if (
             taskForm.get('assignedChildren')?.invalid && taskForm.get('assignedChildren')?.touched
           ) {

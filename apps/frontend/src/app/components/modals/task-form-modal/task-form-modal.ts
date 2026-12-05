@@ -121,6 +121,7 @@ export class TaskFormModal {
    * List of children for assignment options
    */
   children = input<Child[]>([]);
+  protected hasAdults = computed(() => this.children().some((c) => c.isAdult));
 
   /**
    * Event emitted when modal should close

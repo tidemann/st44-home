@@ -23,6 +23,10 @@ const meta: Meta<ChoreRow> = {
       control: 'text',
       description: 'Who and when, e.g. "Mathea – I dag"',
     },
+    adultName: {
+      control: 'text',
+      description: 'Adult name at the start of meta; gets a «Voksen» chip',
+    },
     metaStrong: {
       control: 'text',
       description: 'Bold words before the meta line',
@@ -132,6 +136,15 @@ export const Open: Story = {
   args: {
     title: 'Rydde rommet',
     meta: 'Mathea – I dag',
+  },
+};
+
+/** A parent's chore: «Voksen» chip after the name, no points (ST-3442) */
+export const AdultChore: Story = {
+  args: {
+    title: 'Vaske badet',
+    meta: 'Kari – I dag',
+    adultName: 'Kari',
   },
 };
 

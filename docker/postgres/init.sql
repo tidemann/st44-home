@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS children (
   name VARCHAR(255) NOT NULL,
   birth_year INTEGER,
   qr_token VARCHAR(255) UNIQUE, -- Added in migration 051 for QR code-based authentication
+  is_adult BOOLEAN NOT NULL DEFAULT FALSE, -- Added in migration 063 (ST-3442): adult profile for a parent, no points
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );

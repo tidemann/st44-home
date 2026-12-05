@@ -93,7 +93,7 @@ export default async function turnRoutes(fastify: FastifyInstance) {
       const child = await pool.query<{ id: string; household_id: string }>(
         `SELECT c.id, c.household_id FROM children c
        JOIN household_members hm ON hm.household_id = c.household_id AND hm.user_id = c.user_id
-       WHERE c.user_id = $1 AND hm.role = 'child'
+       WHERE c.user_id = $1 AND hm.role = 'child' AND c.is_adult = FALSE
        ORDER BY hm.joined_at NULLS LAST
        LIMIT 1`,
         [request.user?.userId],
@@ -273,11 +273,14 @@ export default async function turnRoutes(fastify: FastifyInstance) {
           );
           if (member.rows.length === 0) throw new RouteError(404, 'Unknown code');
 
-          const childResult = await client.query<{ id: string }>(
-            'SELECT id FROM children WHERE user_id = $1 AND household_id = $2',
+          // The scanner's linked profile, child or adult (ST-3442): an adult whose turn it
+          // is completes the chore like a child does, but earns no points.
+          const childResult = await client.query<{ id: string; is_adult: boolean }>(
+            'SELECT id, is_adult FROM children WHERE user_id = $1 AND household_id = $2',
             [userId, task.household_id],
           );
           const childId = childResult.rows[0]?.id ?? null;
+          const scannerIsAdult = childResult.rows[0]?.is_adult === true;
 
           const open = await client.query<{ id: string; child_id: string; name: string }>(
             `SELECT ta.id, ta.child_id, c.name FROM task_assignments ta
@@ -288,18 +291,7 @@ export default async function turnRoutes(fastify: FastifyInstance) {
           );
           const turn = open.rows[0];
           const points = task.points ?? 0;
-
-          // A grown-up has no turn to wait for, so «not your turn» would mislead them
-          if (!childId && member.rows[0].role !== 'child') {
-            const result: ScanResult = {
-              result: 'parent',
-              taskId: task.id,
-              taskName: task.name,
-              points,
-              turnChildName: turn?.name ?? null,
-            };
-            return { result, completedAssignmentId: null };
-          }
+          const isAdultsTurn = scannerIsAdult && !!turn && turn.child_id === childId;
 
           // The same child scanning again (a second NFC tap, a reload after sign-in) gets the
           // answer of the scan they just made. This runs before the "your turn" branch, so a
@@ -340,7 +332,21 @@ export default async function turnRoutes(fastify: FastifyInstance) {
             }
           }
 
+          // A grown-up has no turn to wait for, so «not your turn» would mislead them. An adult
+          // profile holding the current turn goes on to complete it below.
+          if ((!childId || scannerIsAdult) && !isAdultsTurn && member.rows[0].role !== 'child') {
+            const result: ScanResult = {
+              result: 'parent',
+              taskId: task.id,
+              taskName: task.name,
+              points,
+              turnChildName: turn?.name ?? null,
+            };
+            return { result, completedAssignmentId: null };
+          }
+
           if (childId && turn && turn.child_id === childId) {
+            const pointsEarned = scannerIsAdult ? 0 : points;
             const completion = await client.query<{ completed_at: Date }>(
               `WITH done AS (
                UPDATE task_assignments SET status = 'completed'
@@ -350,7 +356,7 @@ export default async function turnRoutes(fastify: FastifyInstance) {
                (household_id, task_assignment_id, child_id, completed_at, points_earned, completed_via)
              SELECT $2, done.id, $3, NOW(), $4, 'scan' FROM done
              RETURNING completed_at`,
-              [turn.id, task.household_id, childId, points],
+              [turn.id, task.household_id, childId, pointsEarned],
             );
             if (completion.rows.length === 0)
               throw new RouteError(409, 'The turn has already moved');
@@ -361,7 +367,7 @@ export default async function turnRoutes(fastify: FastifyInstance) {
               taskId: task.id,
               taskName: task.name,
               assignmentId: turn.id,
-              pointsEarned: points,
+              pointsEarned,
               completedAt: new Date(completion.rows[0].completed_at).toISOString(),
               nextChildName: next?.name ?? null,
             };

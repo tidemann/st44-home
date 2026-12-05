@@ -146,9 +146,17 @@
 <ng-template #metaLine>
   <span class="rm" [class.rust]="overdue()">
     @if (metaStrong()) {
-      <b class="rmb">{{ metaStrong() }}</b
-      >{{ ' ' }}
+      <b class="rmb">{{ metaStrong() }}</b>
+      @if (metaStrong() === adultName()) {
+        &ngsp;<span class="adult-chip" i18n="@@assignee.adultChip">Voksen</span>
+      }
+      {{ ' ' }}
     }
-    {{ meta() }}</span
-  >
+    @if (adultSplit(); as s) {
+      {{ s.name }}&ngsp;<span class="adult-chip" i18n="@@assignee.adultChip">Voksen</span
+      >{{ s.rest }}
+    } @else {
+      {{ meta() }}
+    }
+  </span>
 </ng-template>

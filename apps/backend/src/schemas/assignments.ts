@@ -158,6 +158,10 @@ const getHouseholdAssignmentsSchemaBase = {
               ruleType: { type: 'string' },
               childId: { ...uuidSchema, nullable: true },
               childName: { type: 'string', nullable: true },
+              childIsAdult: {
+                type: 'boolean',
+                description: 'The chore belongs to a parent (adult profile, no points)',
+              },
               date: dateSchema,
               status: {
                 type: 'string',

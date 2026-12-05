@@ -19,6 +19,7 @@ import { PageComponent } from '../../components/page/page';
 import { SubtaskReviewModal } from '../../components/modals/subtask-review-modal/subtask-review-modal';
 import { doneLine, hasSubtasks, sentLine } from '../../utils/subtask-lines';
 import { ChoreRow } from '../../components/poeng/chore-row/chore-row';
+import { TickMoment } from '../../components/poeng/tick-moment/tick-moment';
 import { GroupLabel } from '../../components/poeng/group-label/group-label';
 import { EmptyGroup } from '../../components/poeng/empty-group/empty-group';
 import { ChildPointsCard } from '../../components/poeng/child-points-card/child-points-card';
@@ -36,7 +37,14 @@ import { TurnPopup } from '../../components/turn-popup/turn-popup';
 import { HttpErrorResponse } from '@angular/common/http';
 import { isDesktopSignal } from '../../utils/desktop-query';
 import { remindNote, type RemindState } from '../../utils/remind-note';
-import { capitalize, dayWord, doneWhen, isoDay, longDate } from '../../utils/poeng-format';
+import {
+  capitalize,
+  clockTime,
+  dayWord,
+  doneWhen,
+  isoDay,
+  longDate,
+} from '../../utils/poeng-format';
 import type { Task, Assignment, Child, HouseholdMemberResponse, TaskTurn } from '@st44/types';
 
 /** Child cards beside the title from 1024 px (desktop A); more go on one "+N barn til" tile */
@@ -93,6 +101,7 @@ export function childCardColumns(count: number): number {
     HouseholdSheet,
     SubtaskReviewModal,
     TurnPopup,
+    TickMoment,
   ],
   templateUrl: './home.html',
   styleUrl: './home.css',
@@ -169,6 +178,19 @@ export class Home implements OnInit {
       : $localize`:@@home.householdNoTasks:ingen oppgaver i dag`;
   });
   protected readonly completingId = signal<string | null>(null);
+  /** The yellow tick screen after «Ferdig» on my own chore (ST-3442 drawing 2B) */
+  protected readonly tick = signal<{
+    assignmentId: string;
+    title: string;
+    doneAt: string;
+    turnTo: string | null;
+  } | null>(null);
+  protected readonly undoBusy = signal(false);
+  protected readonly undoError = signal<string | null>(null);
+  /** «Bra jobba, Kari» */
+  protected readonly myName = computed(
+    () => this.children().find((c) => c.id === this.myProfileId())?.name ?? '',
+  );
 
   // Modal state
   protected readonly createTaskOpen = signal(false);
@@ -186,6 +208,45 @@ export class Home implements OnInit {
   // ST-1066 C: what happened to each reminder stays in its row; a success is only read aloud
   protected readonly reminders = signal<Record<string, RemindState>>({});
   protected readonly remindAnnounce = signal<string | null>(null);
+
+  /** My own adult profile (ST-3442): the one linked to my login */
+  private readonly myProfileId = computed(
+    () =>
+      this.children().find((c) => c.isAdult && c.userId === this.authService.currentUser()?.id)
+        ?.id ?? null,
+  );
+  private readonly isMine = (childId: string | null | undefined): boolean =>
+    !!childId && childId === this.myProfileId();
+
+  // «Mine oppgaver» (ST-3442 drawing 2): my turns, my open chores, then what I did today
+  protected readonly myTurns = computed(() =>
+    this.turns().filter((t) => !!t.assignmentId && this.isMine(t.turnChildId)),
+  );
+  protected readonly myOpen = computed(() =>
+    [...this.overdueTasks(), ...this.todayTasks()].filter((a) => this.isMine(a.childId)),
+  );
+  protected readonly myDone = computed(() =>
+    this.doneToday().filter((a) => this.isMine(a.childId)),
+  );
+  protected readonly hasMine = computed(
+    () => this.myTurns().length + this.myOpen().length + this.myDone().length > 0,
+  );
+
+  // The family groups leave my own chores out: they are in «Mine oppgaver»
+  protected readonly otherOverdue = computed(() =>
+    this.overdueTasks().filter((a) => !this.isMine(a.childId)),
+  );
+  protected readonly otherToday = computed(() =>
+    this.todayTasks().filter((a) => !this.isMine(a.childId)),
+  );
+  protected readonly otherDone = computed(() =>
+    this.doneToday().filter((a) => !this.isMine(a.childId)),
+  );
+  protected readonly otherTurnRows = computed(() =>
+    this.turnRows().filter((r) => !r.turn.assignmentId || !this.isMine(r.turn.turnChildId)),
+  );
+
+  protected readonly today = isoDay();
 
   protected readonly hasTodayTasks = computed(() => this.todayTasks().length > 0);
   protected readonly hasUpcomingTasks = computed(() => this.upcomingTasks().length > 0);
@@ -223,8 +284,9 @@ export class Home implements OnInit {
 
   /** "4 oppgaver – 40 poeng" */
   protected readonly leftToday = computed(() => {
-    const open = this.todayTasks();
-    const points = open.reduce((sum, a) => sum + (a.points ?? 0), 0);
+    // The count includes other adults' chores; the points are the children's only (ST-3442)
+    const open = this.otherToday();
+    const points = open.reduce((sum, a) => sum + (a.childIsAdult ? 0 : (a.points ?? 0)), 0);
     return $localize`:@@home.leftToday:${open.length}:count: oppgaver – ${points}:points: poeng`;
   });
 
@@ -310,9 +372,10 @@ export class Home implements OnInit {
       this.householdCount.set(households.length);
       this.households.set(households);
 
-      // Children (for the edit modal), the day, the points and tomorrow, in parallel
+      // Children and adults (for the edit modal and «Mine oppgaver»), the day, the points
+      // and tomorrow, in parallel
       const [childrenData] = await Promise.all([
-        this.childrenService.listChildren(household.id),
+        this.childrenService.listAssignees(household.id),
         this.loadDay(household.id),
         this.loadMembers(household.id),
         this.loadUpcomingTasks(household.id),
@@ -393,6 +456,12 @@ export class Home implements OnInit {
     return $localize`:@@home.turnMeta:har turen · neste: ${nextInTurn(t)?.name ?? ''}:next:`;
   }
 
+  /** The holder's name when the turn is an adult's, for the «Voksen» chip (ST-3442) */
+  protected turnAdult(t: TaskTurn): string {
+    const adult = this.children().find((c) => c.id === t.turnChildId && c.isAdult);
+    return adult?.name ?? '';
+  }
+
   protected turnHolder(t: TaskTurn): string {
     return turnChild(t)?.name ?? '';
   }
@@ -447,8 +516,87 @@ export class Home implements OnInit {
     return $localize`:@@home.upcomingMeta:${who}:who: – i morgen`;
   }
 
-  protected pointsText(a: { points?: number | null }): string {
-    return a.points != null ? $localize`:@@home.points:${a.points}:points: p` : '';
+  protected pointsText(a: { points?: number | null; childIsAdult?: boolean }): string {
+    return a.points != null && !a.childIsAdult
+      ? $localize`:@@home.points:${a.points}:points: p`
+      : '';
+  }
+
+  /** Another adult's name gets the «Voksen» chip in the meta line (ST-3442 drawing 3a) */
+  protected adultName(a: Assignment): string {
+    return a.childIsAdult ? (a.childName ?? '') : '';
+  }
+
+  /** «Mine oppgaver»: «i dag» / «forfalt i går», without my own name */
+  protected myMeta(a: Assignment): string {
+    return a.date < this.today
+      ? $localize`:@@home.myOverdueMeta:forfalt ${dayWord(a.date)}:day:`
+      : dayWord(a.date);
+  }
+
+  /** «Gjort 14.10» */
+  protected myDoneMeta(a: Assignment): string {
+    return a.completedAt
+      ? $localize`:@@home.myDoneMeta:Gjort ${doneWhen(a.completedAt)}:at:`
+      : $localize`:@@home.myDoneNoTime:Gjort`;
+  }
+
+  /** «Din tur · neste: Emma»: «Din tur» is the bold part */
+  protected myTurnMeta(t: TaskTurn): string {
+    return $localize`:@@home.myTurnMeta:· neste: ${nextInTurn(t)?.name ?? ''}:next:`;
+  }
+
+  protected doneLabel(title: string): string {
+    return $localize`:@@home.doneAria:Ferdig med ${title}:title:`;
+  }
+
+  /** «Ferdig» on my own chore: no points; the turn, if any, moves on (ST-3442) */
+  protected async onCompleteMine(assignmentId: string, title: string): Promise<void> {
+    const household = this.householdId();
+    if (!household || this.completingId()) return;
+    this.completingId.set(assignmentId);
+    try {
+      const result = await this.taskService.completeTask(assignmentId);
+      this.undoError.set(null);
+      this.tick.set({
+        assignmentId,
+        title,
+        doneAt: clockTime(result?.completion?.completedAt ?? new Date()),
+        turnTo: result?.turn?.nextChildName ?? null,
+      });
+      await Promise.all([this.loadDay(household), this.loadTurns(household)]);
+    } catch (err) {
+      console.error('Failed to complete task:', err);
+      this.error.set('Failed to complete task. Please try again.');
+    } finally {
+      this.completingId.set(null);
+    }
+  }
+
+  /** «Angre» on the tick screen: the chore (and the turn) come back */
+  protected async onUndo(): Promise<void> {
+    const tick = this.tick();
+    const household = this.householdId();
+    if (!tick || !household || this.undoBusy()) return;
+    this.undoBusy.set(true);
+    this.undoError.set(null);
+    try {
+      await this.taskService.uncompleteTask(tick.assignmentId);
+      this.tick.set(null);
+      await Promise.all([this.loadDay(household), this.loadTurns(household)]);
+    } catch (err) {
+      this.undoError.set(
+        err instanceof HttpErrorResponse && err.status === 409
+          ? $localize`:@@childDashboard.undoTooLate:Det er for sent å angre denne nå.`
+          : $localize`:@@childDashboard.undoFailed:Det gikk ikke å angre. Prøv igjen.`,
+      );
+    } finally {
+      this.undoBusy.set(false);
+    }
+  }
+
+  protected onTickClosed(): void {
+    if (!this.undoBusy()) this.tick.set(null);
   }
 
   protected reminderNote(a: RemindTarget) {

@@ -177,8 +177,10 @@ export class AssignmentService {
         points_earned: number;
         completed_at: Date;
       }>(
+        // ST-3442: a parent's own chore (adult profile) earns no points
         `INSERT INTO task_completions (household_id, task_assignment_id, child_id, completed_at, points_earned)
-         VALUES ($1, $2, $3, $4, $5)
+         SELECT $1, $2, $3::uuid, $4,
+                CASE WHEN EXISTS (SELECT 1 FROM children WHERE id = $3::uuid AND is_adult) THEN 0 ELSE $5 END
          RETURNING id, points_earned, completed_at`,
         [
           assignment.household_id,
