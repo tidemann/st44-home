@@ -275,6 +275,37 @@ describe('Tasks (Poeng task list)', () => {
       expect(component['noChildTasks']()).toEqual([]);
       expect(fixture.nativeElement.textContent).not.toContain('Mangler barn');
     });
+
+    describe('chores for adults (ST-3464)', () => {
+      const ola: Child = { ...emma, id: 'adult-1', name: 'Ola' };
+      const adultOnly: Task = {
+        ...task,
+        id: 'task-adult',
+        ruleType: 'repeating',
+        ruleConfig: { repeatDays: [1], assignedChildren: ['adult-1'] },
+      };
+      const childAndAdult: Task = {
+        ...task,
+        id: 'task-both',
+        ruleConfig: { assignedChildren: ['child-1', 'adult-1'] },
+      };
+
+      beforeEach(async () => {
+        mockChildren.listAssignees.mockResolvedValue([emma, jonas, ola]);
+        mockTaskService.tasks.set([task, orphan, adultOnly, childAndAdult]);
+        await component['loadTasks']();
+        fixture.detectChanges();
+      });
+
+      it('does not list a chore for an adult only under Mangler barn', () => {
+        expect(component['noChildTasks']().map((t) => t.id)).toEqual(['task-orphan']);
+        expect(component['templateMeta'](adultOnly)).toBe('Gjentas – Ola');
+      });
+
+      it('names both the child and the adult on a shared chore', () => {
+        expect(component['templateMeta'](childAndAdult)).toBe('Gjentas – Emma, Ola');
+      });
+    });
   });
 
   describe('child chips', () => {
