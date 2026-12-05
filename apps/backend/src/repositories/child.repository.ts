@@ -81,7 +81,7 @@ export class ChildRepository {
    */
   async findById(childId: string): Promise<Child | null> {
     const result = await this.db.query<ChildRow>(
-      'SELECT id, household_id, user_id, name, birth_year, created_at, updated_at FROM children WHERE id = $1',
+      'SELECT id, household_id, user_id, name, birth_year, created_at, updated_at FROM children WHERE id = $1 AND is_adult = FALSE',
       [childId],
     );
 
@@ -94,7 +94,7 @@ export class ChildRepository {
    */
   async findByIdAndHousehold(childId: string, householdId: string): Promise<Child | null> {
     const result = await this.db.query<ChildRow>(
-      'SELECT id, household_id, user_id, name, birth_year, created_at, updated_at FROM children WHERE id = $1 AND household_id = $2',
+      'SELECT id, household_id, user_id, name, birth_year, created_at, updated_at FROM children WHERE id = $1 AND household_id = $2 AND is_adult = FALSE',
       [childId, householdId],
     );
 
@@ -230,7 +230,7 @@ export class ChildRepository {
    */
   async delete(childId: string, householdId: string): Promise<boolean> {
     const result = await this.db.query(
-      'DELETE FROM children WHERE id = $1 AND household_id = $2 RETURNING id',
+      'DELETE FROM children WHERE id = $1 AND household_id = $2 AND is_adult = FALSE RETURNING id',
       [childId, householdId],
     );
 
@@ -242,7 +242,7 @@ export class ChildRepository {
    */
   async linkToUser(childId: string, userId: string): Promise<boolean> {
     const result = await this.db.query(
-      'UPDATE children SET user_id = $2, updated_at = NOW() WHERE id = $1 RETURNING id',
+      'UPDATE children SET user_id = $2, updated_at = NOW() WHERE id = $1 AND is_adult = FALSE RETURNING id',
       [childId, userId],
     );
 
@@ -254,7 +254,7 @@ export class ChildRepository {
    */
   async unlinkFromUser(childId: string): Promise<boolean> {
     const result = await this.db.query(
-      'UPDATE children SET user_id = NULL, updated_at = NOW() WHERE id = $1 RETURNING id',
+      'UPDATE children SET user_id = NULL, updated_at = NOW() WHERE id = $1 AND is_adult = FALSE RETURNING id',
       [childId],
     );
 
@@ -266,7 +266,7 @@ export class ChildRepository {
    */
   async getHouseholdId(childId: string): Promise<string | null> {
     const result = await this.db.query<{ household_id: string }>(
-      'SELECT household_id FROM children WHERE id = $1',
+      'SELECT household_id FROM children WHERE id = $1 AND is_adult = FALSE',
       [childId],
     );
 
@@ -279,7 +279,7 @@ export class ChildRepository {
    */
   async belongsToHousehold(childId: string, householdId: string): Promise<boolean> {
     const result = await this.db.query(
-      'SELECT 1 FROM children WHERE id = $1 AND household_id = $2',
+      'SELECT 1 FROM children WHERE id = $1 AND household_id = $2 AND is_adult = FALSE',
       [childId, householdId],
     );
 

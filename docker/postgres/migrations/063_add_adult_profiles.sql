@@ -12,6 +12,14 @@ BEGIN;
 ALTER TABLE children
 ADD COLUMN IF NOT EXISTS is_adult BOOLEAN NOT NULL DEFAULT FALSE;
 
+-- A parent/admin who already has a linked children row becomes an adult profile
+-- (same rule as ensureAdultProfile in apps/backend/src/services/adult-profile.service.ts)
+UPDATE children c SET is_adult = TRUE, updated_at = NOW()
+FROM household_members hm
+WHERE hm.household_id = c.household_id AND hm.user_id = c.user_id
+  AND hm.role IN ('admin', 'parent')
+  AND c.is_adult = FALSE;
+
 -- Backfill: one adult profile for every existing parent/admin membership
 INSERT INTO children (household_id, user_id, name, is_adult)
 SELECT
