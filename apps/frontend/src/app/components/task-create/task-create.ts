@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy, inject, signal, OnInit } from '@angular/core';
+import { Component, ChangeDetectionStrategy, computed, inject, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   ReactiveFormsModule,
@@ -29,6 +29,7 @@ export class TaskCreateComponent implements OnInit {
   // Signals
   successMessage = signal<string | null>(null);
   protected children = signal<Child[]>([]);
+  protected hasAdults = computed(() => this.children().some((c) => c.isAdult));
 
   // Form group
   taskForm!: FormGroup;
@@ -68,7 +69,7 @@ export class TaskCreateComponent implements OnInit {
     const householdId = this.householdService.getActiveHouseholdId();
     if (householdId) {
       try {
-        const childrenList = await this.childrenService.listChildren(householdId);
+        const childrenList = await this.childrenService.listAssignees(householdId);
         this.children.set(childrenList);
       } catch (error) {
         console.error('Failed to load children:', error);

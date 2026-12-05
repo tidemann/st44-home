@@ -441,7 +441,7 @@
     [open]="createOpen()"
     mode="create"
     [householdId]="householdId()"
-    [children]="children()"
+    [children]="assignees()"
     (closeRequested)="createOpen.set(false)"
     (formSubmitted)="onCreate($event)"
   />
@@ -450,7 +450,7 @@
     [open]="editOpen()"
     mode="edit"
     [task]="editingTask()"
-    [children]="children()"
+    [children]="assignees()"
     (closeRequested)="closeEdit()"
     (formSubmitted)="onTaskUpdate($event)"
     (taskDeleted)="onTaskDelete()"

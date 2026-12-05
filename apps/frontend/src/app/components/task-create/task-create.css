@@ -252,3 +252,7 @@ button:disabled {
     width: 100%;
   }
 }
+
+.assignee-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.adult-chip { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--color-surface-muted, #ecebe6); color: var(--color-text, #1d1d1b); font-size: 0.8125rem; font-weight: 500; line-height: 1.4; }
+.adult-hint { margin: 8px 0 0; font-size: 0.875rem; color: var(--color-text-secondary, #555e64); }

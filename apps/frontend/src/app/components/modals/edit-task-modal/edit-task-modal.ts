@@ -5,6 +5,7 @@ import {
   signal,
   inject,
   effect,
+  computed,
   ChangeDetectionStrategy,
 } from '@angular/core';
 import {
@@ -85,6 +86,7 @@ export class EditTaskModal {
    * Available children for assignment
    */
   protected readonly children = signal<Child[]>([]);
+  protected hasAdults = computed(() => this.children().some((c) => c.isAdult));
 
   /**
    * Days of week for repeating tasks
@@ -165,7 +167,7 @@ export class EditTaskModal {
     if (!householdId) return;
 
     try {
-      const childrenList = await this.childrenService.listChildren(householdId);
+      const childrenList = await this.childrenService.listAssignees(householdId);
       this.children.set(childrenList);
     } catch (error) {
       console.error('Failed to load children:', error);

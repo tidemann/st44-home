@@ -110,6 +110,7 @@ export class Tasks implements OnInit {
   /** Open chores from earlier days */
   private readonly overdue = signal<Assignment[]>([]);
   protected readonly children = signal<Child[]>([]);
+  protected readonly assignees = signal<Child[]>([]);
   /** Active task templates («Alle oppgaver») */
   protected readonly templates = computed(() => this.taskService.tasks().filter((t) => t.active));
   /** Recurring tasks whose chosen children were all deleted: no new days until edited */
@@ -342,15 +343,17 @@ export class Tasks implements OnInit {
     if (!quiet) this.loading.set(true);
     this.error.set(null);
     try {
-      const [day, children] = await Promise.all([
+      const [day, children, , , assignees] = await Promise.all([
         this.householdDay.load(household),
         this.childrenService.listChildren(household),
         firstValueFrom(this.taskService.getTasks(household, true)),
         this.loadTurns(household),
+        this.childrenService.listAssignees(household),
       ]);
       this.today.set(day.today);
       this.overdue.set(day.overdue);
       this.children.set(children);
+      this.assignees.set(assignees);
     } catch (err) {
       console.error('Load tasks error:', err);
       this.error.set($localize`:@@tasks.loadFailed:Kunne ikke laste oppgavene`);

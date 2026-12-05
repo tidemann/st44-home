@@ -322,6 +322,26 @@
         <source>QR-koden virket ikke. Be en voksen om en ny, og prøv igjen.</source>
         <target>The QR code did not work. Ask a grown-up for a new one and try again.</target>
       </trans-unit>
+      <trans-unit id="taskFormModal.assignToChildrenLabel" datatype="html">
+        <source>Tildel til</source>
+        <target>Assign to</target>
+      </trans-unit>
+      <trans-unit id="editTaskModal.assignToChildrenLabel" datatype="html">
+        <source>Tildel til</source>
+        <target>Assign to</target>
+      </trans-unit>
+      <trans-unit id="taskCreate.assignChildrenLegend" datatype="html">
+        <source>Tildel til</source>
+        <target>Assign to</target>
+      </trans-unit>
+      <trans-unit id="assignee.adultChip" datatype="html">
+        <source>Voksen</source>
+        <target>Adult</target>
+      </trans-unit>
+      <trans-unit id="assignee.noPointsHint" datatype="html">
+        <source>Voksne får ikke poeng.</source>
+        <target>Adults don't earn points.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
