@@ -1,4 +1,4 @@
-FROM postgres:17-alpine
+FROM public.ecr.aws/docker/library/postgres:17-alpine
 
 # Copy initialization script
 COPY init.sql /docker-entrypoint-initdb.d/
