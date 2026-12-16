@@ -38,6 +38,10 @@ export const AssignmentSchema = z.object({
   subtasks: z.array(AssignmentSubtaskSchema).optional(),
   // When the child sent the chore to a parent with sub-tasks not all done (ST-2074)
   submittedAt: z.string().datetime().nullable().optional(),
+  // ST-3957 «Alle kan ta den»: who did it when not the one whose turn it was
+  doneByName: z.string().nullable().optional(),
+  // ST-3957: the viewing adult's own +N/-N on the chore, when they are in its rotation
+  takeCounter: z.number().int().nullable().optional(),
 });
 
 /**

@@ -920,7 +920,7 @@ async function updateTask(request: FastifyRequest<UpdateTaskRequest>, reply: Fas
       if (take.startCount) updates.push('take_count_since = NOW()');
     }
     if (ruleConfig !== undefined) {
-      updates.push(`rule_config = ${paramIndex++}`);
+      updates.push(`rule_config = $${paramIndex++}`);
       values.push(
         normalizedRuleConfig === undefined || normalizedRuleConfig === null
           ? null

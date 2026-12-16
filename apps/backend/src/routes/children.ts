@@ -24,6 +24,8 @@ import { householdChildParamsSchema } from '../schemas/validation.js';
 import { stripResponseValidation } from '../schemas/common.js';
 import { withAssignmentSubtasks } from '../services/subtasks.js';
 import { WINDOW_DUE_DATE_SQL } from '../services/recurrence.js';
+import { mayTakeTurn, takeRotation } from '../services/anyone-can-take.js';
+import { loadTakeCounters } from './take-counters.js';
 import bcrypt from 'bcrypt';
 
 /**
@@ -506,14 +508,21 @@ async function getMyTasks(
     const childName = child.name;
 
     // Step 3: Query task assignments for this child and date
-    // SECURITY: WHERE clause ensures only tasks for authenticated child are returned
+    // SECURITY: the child's own rows, and (ST-3957) the open turns of chores with «Alle kan ta
+    // den» where the child is in the rotation
     const tasksResult = await db.query(
       `SELECT
         ta.id,
+        ta.task_id,
+        ta.child_id,
+        c.name AS turn_child_name,
+        COALESCE(ta.completed_by, ta.child_id) AS done_by,
+        cb.name AS done_by_name,
         t.name as task_name,
         t.description as task_description,
         t.points,
         t.rule_type,
+        t.rule_config,
         ta.date::text as date,
         ${WINDOW_DUE_DATE_SQL} AS due_date,
         ta.status,
@@ -522,8 +531,14 @@ async function getMyTasks(
         (SELECT SUM(e.points_earned) FROM task_completions e WHERE e.task_assignment_id = ta.id)::int AS points_earned
        FROM task_assignments ta
        JOIN tasks t ON ta.task_id = t.id
+       JOIN children c ON c.id = ta.child_id
+       LEFT JOIN children cb ON cb.id = COALESCE(ta.completed_by, ta.child_id)
        LEFT JOIN task_completions tc ON ta.id = tc.task_assignment_id
-       WHERE ta.child_id = $1
+       WHERE (
+           ta.child_id = $1
+           OR (t.rule_config->>'anyoneCanTake' = 'true'
+               AND t.rule_config->'assignedChildren' ? $1::text)
+         )
          AND ta.household_id = $2
          AND (
            ta.date = $3
@@ -537,25 +552,51 @@ async function getMyTasks(
        ORDER BY t.name ASC`,
       [childId, householdId, taskDate, week],
     );
+    // Someone else's turn only when the chore really lets the child take it
+    const rows = tasksResult.rows.filter(
+      (row) =>
+        row.child_id === childId ||
+        mayTakeTurn(row.rule_type, row.rule_config, row.child_id, childId),
+    );
+    const takeTaskIds = [
+      ...new Set(
+        rows
+          .filter((row) => takeRotation(row.rule_type, row.rule_config).length > 0)
+          .map((row) => row.task_id),
+      ),
+    ];
+    const takeCounters = await loadTakeCounters(pool, child.household_id, takeTaskIds);
 
-    const tasks = tasksResult.rows.map((row) => ({
-      id: row.id,
-      taskName: row.task_name,
-      taskDescription: row.task_description,
-      points: row.points,
-      ruleType: row.rule_type,
-      date: row.date,
-      dueDate: row.due_date ?? null,
-      status: row.status,
-      completedAt: row.completed_at ? row.completed_at.toISOString() : null,
-      submittedAt: row.submitted_at ? row.submitted_at.toISOString() : null,
-    }));
+    const tasks = rows.map((row) => {
+      const counters = takeCounters.get(row.task_id);
+      const doneByOther = row.status === 'completed' && row.done_by !== childId;
+      return {
+        id: row.id,
+        taskName: row.task_name,
+        taskDescription: row.task_description,
+        points: row.points,
+        ruleType: row.rule_type,
+        date: row.date,
+        dueDate: row.due_date ?? null,
+        status: row.status,
+        completedAt: row.completed_at ? row.completed_at.toISOString() : null,
+        submittedAt: row.submitted_at ? row.submitted_at.toISOString() : null,
+        // ST-3957 «Alle kan ta den»: someone else's turn the child may take, whose turn it is,
+        // who did it when not the child, and the child's own +N/-N on the chore
+        takeOpen: row.child_id !== childId,
+        turnChildName: row.child_id !== childId ? row.turn_child_name : null,
+        doneByName: doneByOther ? (row.done_by_name ?? null) : null,
+        takeCounter: counters
+          ? (counters.rows.find((counter) => counter.childId === childId)?.counter ?? 0)
+          : null,
+      };
+    });
 
-    // Step 4: Calculate points
-    const totalPoints = tasks.reduce((sum, task) => sum + task.points, 0);
+    // Step 4: Calculate points (the child's own turns; a taken turn counts for the one who did it)
+    const totalPoints = tasks.reduce((sum, task) => sum + (task.takeOpen ? 0 : task.points), 0);
     // The points the child really got: a part-approved chore earns less than its full points (ST-2104)
-    const completedPoints = tasksResult.rows
-      .filter((row) => row.status === 'completed')
+    const completedPoints = rows
+      .filter((row) => row.status === 'completed' && row.done_by === childId)
       .reduce((sum, row) => sum + (row.points_earned ?? row.points), 0);
 
     // ST-3442: the household's adults' chores for the same day, read-only for the child
@@ -635,6 +676,11 @@ export default async function childrenRoutes(server: FastifyInstance) {
     // Chores with sub-tasks (ST-2074)
     subtasks: z.array(AssignmentSubtaskSchema),
     submittedAt: z.string().nullable(),
+    // ST-3957 «Alle kan ta den»
+    takeOpen: z.boolean(),
+    turnChildName: z.string().nullable(),
+    doneByName: z.string().nullable(),
+    takeCounter: z.number().nullable(),
   });
 
   const MyTasksResponseSchema = z.object({

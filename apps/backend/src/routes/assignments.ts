@@ -15,6 +15,7 @@ import {
 } from '@st44/types';
 import { loadAssignmentSubtasks, withAssignmentSubtasks } from '../services/subtasks.js';
 import { WINDOW_DUE_DATE_SQL } from '../services/recurrence.js';
+import { loadTakeCounters, type TakeCounters } from './take-counters.js';
 import { withTransaction, validateBody, validateParams, validateQuery } from '../utils/index.js';
 import {
   getChildTasksSchema,
@@ -667,8 +668,10 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             t.description,
             t.rule_type,
             t.points,
+            t.rule_config,
             ta.child_id,
             c.name as child_name,
+            cb.name as done_by_name,
             COALESCE(c.is_adult, FALSE) as child_is_adult,
             ta.date::text as date,
             ta.status,
@@ -679,6 +682,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
           FROM task_assignments ta
           JOIN tasks t ON ta.task_id = t.id
           LEFT JOIN children c ON ta.child_id = c.id
+          LEFT JOIN children cb ON ta.completed_by = cb.id
           LEFT JOIN task_completions tc ON ta.id = tc.task_assignment_id
           WHERE t.household_id = $1 AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending')
         `;
@@ -709,6 +713,22 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
 
         const result = await pool.query(query, queryParams);
 
+        // ST-3957: the viewing adult's own counter, only on chores whose rotation they are in
+        const adult = await pool.query<{ id: string }>(
+          'SELECT id FROM children WHERE user_id = $1 AND household_id = $2 AND is_adult = TRUE',
+          [request.user?.userId, householdId],
+        );
+        const adultId = adult.rows[0]?.id;
+        const takeCounters = adultId
+          ? await loadTakeCounters(pool, householdId, [
+              ...new Set(
+                result.rows
+                  .filter((row) => takeRotation(row.rule_type, row.rule_config).includes(adultId))
+                  .map((row) => row.task_id as string),
+              ),
+            ])
+          : new Map<string, TakeCounters>();
+
         // Transform to expected response format (camelCase to match @st44/types Assignment schema)
         const assignments = result.rows.map((row) => ({
           id: row.id,
@@ -728,6 +748,10 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
           dueDate: row.due_date ?? null,
           points: row.points ?? 0,
           submittedAt: row.submitted_at ? row.submitted_at.toISOString() : null,
+          doneByName: row.done_by_name ?? null,
+          takeCounter:
+            takeCounters.get(row.task_id)?.rows.find((counter) => counter.childId === adultId)
+              ?.counter ?? null,
         }));
 
         return reply.code(200).send({
