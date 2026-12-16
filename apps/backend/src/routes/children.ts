@@ -594,8 +594,10 @@ async function getMyTasks(
       };
     });
 
-    // Step 4: Calculate points (the child's own turns; a taken turn counts for the one who did it)
-    const totalPoints = tasks.reduce((sum, task) => sum + (task.takeOpen ? 0 : task.points), 0);
+    // Step 4: Calculate points: a chore counts for the one who did it, else for whose turn it is (ST-3971)
+    const totalPoints = rows
+      .filter((row) => row.done_by === childId)
+      .reduce((sum, row) => sum + row.points, 0);
     // The points the child really got: a part-approved chore earns less than its full points (ST-2104)
     const completedPoints = rows
       .filter((row) => row.status === 'completed' && row.done_by === childId)

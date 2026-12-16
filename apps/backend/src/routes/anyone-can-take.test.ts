@@ -345,6 +345,36 @@ describe('Alle kan ta den (ST-3957)', () => {
     assert.strictEqual(completions.rows.length, 0);
   });
 
+  test("a taken turn moves out of the owner's day total into the doer's (ST-3971)", async () => {
+    const totals = async (who: string) => {
+      const response = await app.inject({
+        method: 'GET',
+        url: `/api/children/me/tasks?householdId=${householdId}`,
+        headers: { Authorization: `Bearer ${token[who]}` },
+      });
+      const body = JSON.parse(response.body);
+      return { total: body.totalPointsToday, completed: body.completedPoints };
+    };
+    const taskId = await insertTask(
+      'Vanne blomstene',
+      [child.Emma, child.Jonas, child.Mathea],
+      new Date(Date.now() - 60_000).toISOString(),
+    );
+    const assignmentId = await insertTurn(taskId, child.Emma);
+    const emmaBefore = await totals('Emma');
+    const jonasBefore = await totals('Jonas');
+
+    const done = await complete(assignmentId, 'Jonas');
+    assert.strictEqual(done.statusCode, 200, done.body);
+
+    const emmaAfter = await totals('Emma');
+    const jonasAfter = await totals('Jonas');
+    assert.strictEqual(emmaAfter.total, emmaBefore.total - 10);
+    assert.strictEqual(emmaAfter.completed, emmaBefore.completed);
+    assert.strictEqual(jonasAfter.total, jonasBefore.total + 10);
+    assert.strictEqual(jonasAfter.completed, jonasBefore.completed + 10);
+  });
+
   test('someone outside the household is not told who took the turn', async () => {
     const taskId = await insertTask(
       'Rydde gangen',
