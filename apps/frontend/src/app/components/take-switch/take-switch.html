@@ -1,0 +1,15 @@
+<div class="blk">
+  <button
+    type="button"
+    class="swrow"
+    role="switch"
+    data-take-switch
+    [attr.aria-checked]="on()"
+    aria-describedby="take-switch-line"
+    (click)="toggle()"
+  >
+    <span class="nm" i18n="@@takeSwitch.label">Alle kan ta den</span>
+    <span class="sw" [class.on]="on()" aria-hidden="true"></span>
+  </button>
+  <p class="why" id="take-switch-line">{{ line() }}</p>
+</div>

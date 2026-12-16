@@ -1,0 +1,77 @@
+:host {
+  display: block;
+}
+
+.blk {
+  margin: 0 0 17px;
+}
+
+/* Same row and switch as «Partall/oddetall uke» in rotation-order.css */
+.swrow {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  min-height: 49px;
+  padding: 0 15px;
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1.5px solid var(--text-muted);
+  border-radius: var(--r-card);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.swrow:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.swrow .nm {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sw {
+  position: relative;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 28px;
+  box-sizing: border-box;
+  background: var(--track);
+  border: 1.5px solid var(--text-muted);
+  border-radius: 14px;
+}
+
+.sw::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 10px;
+  background: var(--text-muted);
+  transform: translateY(-50%);
+}
+
+.sw.on {
+  background: var(--text);
+  border-color: var(--text);
+}
+
+.sw.on::before {
+  left: auto;
+  right: 3px;
+  background: #fff;
+}
+
+.why {
+  margin: 8px 0 0;
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}

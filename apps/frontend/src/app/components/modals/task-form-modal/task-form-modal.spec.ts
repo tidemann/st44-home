@@ -837,6 +837,75 @@ describe('TaskFormModal', () => {
     });
   });
 
+  describe('«Alle kan ta den» (ST-3957)', () => {
+    const switchButton = () =>
+      fixture.nativeElement.querySelector('button[data-take-switch]') as HTMLButtonElement | null;
+
+    beforeEach(() => fixture.componentRef.setInput('open', true));
+
+    function newChore(ruleType: Task['ruleType'], childIds: string[]): void {
+      fixture.detectChanges();
+      component['form'].patchValue({ name: 'Ut med søpla', points: 5, ruleType });
+      if (ruleType === 'repeating') component.onDayChange(1, true);
+      childIds.forEach((id) => component.onChildChange(id, true));
+      fixture.detectChanges();
+    }
+
+    function sentConfig(): Record<string, unknown> {
+      const spy = vi.spyOn(component.formSubmitted, 'emit');
+      component.onSubmit();
+      return spy.mock.lastCall![0].ruleConfig as Record<string, unknown>;
+    }
+
+    it('shows on the four kinds that go round, with two or more people', () => {
+      for (const ruleType of ['weekly_rotation', 'next_in_line', 'repeating', 'monthly'] as const) {
+        newChore(ruleType, ['child-1', 'child-2']);
+        expect(switchButton(), ruleType).not.toBeNull();
+        component['resetForm']();
+      }
+    });
+
+    it('is not offered with one person, on a daily chore or on a single one', () => {
+      newChore('repeating', ['child-1']);
+      expect(switchButton()).toBeNull();
+      component['resetForm']();
+      newChore('daily', ['child-1', 'child-2']);
+      expect(switchButton()).toBeNull();
+      component['resetForm']();
+      newChore('single', ['child-1', 'child-2']);
+      expect(switchButton()).toBeNull();
+    });
+
+    it('sends anyoneCanTake only when it is on', () => {
+      newChore('weekly_rotation', ['child-1', 'child-2']);
+      expect(sentConfig()['anyoneCanTake']).toBeUndefined();
+
+      switchButton()!.click();
+      fixture.detectChanges();
+      expect(switchButton()!.getAttribute('aria-checked')).toBe('true');
+      expect(sentConfig()).toEqual(expect.objectContaining({ anyoneCanTake: true }));
+    });
+
+    it('drops it when the chore stops going round', () => {
+      newChore('monthly', ['child-1', 'child-2']);
+      switchButton()!.click();
+      component.onChildChange('child-2', false);
+      fixture.detectChanges();
+      expect(sentConfig()['anyoneCanTake']).toBeUndefined();
+    });
+
+    it('opens a saved chore with the switch on', () => {
+      fixture.componentRef.setInput('mode', 'edit');
+      fixture.componentRef.setInput('task', {
+        ...mockTask,
+        ruleType: 'next_in_line',
+        ruleConfig: { assignedChildren: ['child-1', 'child-2'], anyoneCanTake: true },
+      });
+      fixture.detectChanges();
+      expect(switchButton()!.getAttribute('aria-checked')).toBe('true');
+    });
+  });
+
   describe('Delete Functionality', () => {
     beforeEach(() => {
       fixture.componentRef.setInput('mode', 'edit');

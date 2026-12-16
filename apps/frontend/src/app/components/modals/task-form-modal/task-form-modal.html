@@ -275,7 +275,18 @@
           (orderChange)="setRotationOrder($event)"
           (oddEvenChange)="setOddEven($event)"
         />
+        <ng-container *ngTemplateOutlet="takeSwitch" />
       }
+
+      <!-- «Alle kan ta den» (ST-3957): under the people who take turns -->
+      <ng-template #takeSwitch>
+        @if (showTakeSwitch()) {
+          <app-take-switch
+            [on]="!!form.controls.anyoneCanTake.value"
+            (onChange)="form.controls.anyoneCanTake.setValue($event)"
+          />
+        }
+      </ng-template>
 
       <!-- «Etter tur» (ST-2075, drawings 1 and 2 on ST-2066): the same order list as the
            rotation, in turns; then what the scan code is -->
@@ -287,6 +298,7 @@
           [showError]="submitAttempted()"
           (orderChange)="setRotationOrder($event)"
         />
+        <ng-container *ngTemplateOutlet="takeSwitch" />
         <div class="form-group scan-code">
           <p class="form-label" i18n="@@taskFormModal.scanCodeLabel">Skannekode</p>
           @if (mode() === 'edit') {
@@ -424,6 +436,7 @@
             </div>
           }
         </fieldset>
+        <ng-container *ngTemplateOutlet="takeSwitch" />
       }
 
       <!-- Action Buttons -->
