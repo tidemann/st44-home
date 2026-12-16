@@ -1173,7 +1173,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         const { assignmentId } = validateParams(assignmentIdParamSchema, request);
 
         const assignmentResult = await pool.query(
-          `SELECT ta.id, ta.household_id, ta.child_id, ta.status
+          `SELECT ta.id, ta.household_id, ta.child_id, ta.completed_by, ta.status
            FROM task_assignments ta
            WHERE ta.id = $1`,
           [assignmentId],
@@ -1221,7 +1221,8 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             });
           }
 
-          if (assignment.child_id !== childResult.rows[0].id) {
+          // «Alle kan ta den» (ST-3971): a taken turn is undone by the one who took it, not the turn's owner
+          if ((assignment.completed_by ?? assignment.child_id) !== childResult.rows[0].id) {
             return reply.code(403).send({
               error: 'You can only undo tasks assigned to you',
             });
@@ -1304,7 +1305,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
 
           await client.query(
             `UPDATE task_assignments
-             SET status = 'pending'
+             SET status = 'pending', completed_by = NULL
              WHERE id = $1 AND status = 'completed'`,
             [assignmentId],
           );

@@ -306,4 +306,42 @@ describe('Alle kan ta den (ST-3957)', () => {
     assert.strictEqual(after.total, 0);
     assert.deepStrictEqual(after.byName, { Emma: 0, Jonas: 0, Ola: 0 });
   });
+
+  test('a taken turn is undone by the one who took it, and completed_by is cleared (ST-3971)', async () => {
+    const taskId = await insertTask(
+      'Bære ut søppel',
+      [child.Emma, child.Jonas, child.Mathea],
+      new Date(Date.now() - 60_000).toISOString(),
+    );
+    const assignmentId = await insertTurn(taskId, child.Emma);
+    const done = await complete(assignmentId, 'Jonas');
+    assert.strictEqual(done.statusCode, 200, done.body);
+
+    const uncomplete = (who: string) =>
+      app.inject({
+        method: 'POST',
+        url: `/api/assignments/${assignmentId}/uncomplete`,
+        headers: { Authorization: `Bearer ${token[who]}` },
+      });
+
+    // Emma owns the turn but must not take Jonas's points away
+    const byEmma = await uncomplete('Emma');
+    assert.strictEqual(byEmma.statusCode, 403, byEmma.body);
+
+    const byJonas = await uncomplete('Jonas');
+    assert.strictEqual(byJonas.statusCode, 200, byJonas.body);
+
+    const row = (
+      await pool.query(
+        'SELECT child_id, completed_by, status FROM task_assignments WHERE id = $1',
+        [assignmentId],
+      )
+    ).rows[0];
+    assert.deepStrictEqual(row, { child_id: child.Emma, completed_by: null, status: 'pending' });
+    const completions = await pool.query(
+      'SELECT 1 FROM task_completions WHERE task_assignment_id = $1',
+      [assignmentId],
+    );
+    assert.strictEqual(completions.rows.length, 0);
+  });
 });
