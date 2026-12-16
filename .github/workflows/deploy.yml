@@ -236,6 +236,10 @@ jobs:
       # runner, which is the standing proof that nothing needs it.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # BuildKit from the public.ecr.aws mirror: Docker Hub rate-limits CI (ST-3977).
+        # Digest equals docker.io/moby/buildkit:buildx-stable-1 on 2026-12-16.
+        with:
+          driver-opts: image=public.ecr.aws/vend/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
       - name: Login to GHCR
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
@@ -270,6 +274,10 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # BuildKit from the public.ecr.aws mirror: Docker Hub rate-limits CI (ST-3977).
+        # Digest equals docker.io/moby/buildkit:buildx-stable-1 on 2026-12-16.
+        with:
+          driver-opts: image=public.ecr.aws/vend/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
       - name: Login to GHCR
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
@@ -300,6 +308,10 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        # BuildKit from the public.ecr.aws mirror: Docker Hub rate-limits CI (ST-3977).
+        # Digest equals docker.io/moby/buildkit:buildx-stable-1 on 2026-12-16.
+        with:
+          driver-opts: image=public.ecr.aws/vend/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
 
       - name: Login to GHCR
         uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0

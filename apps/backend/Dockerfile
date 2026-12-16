@@ -1,4 +1,4 @@
-FROM node:24-alpine AS build
+FROM public.ecr.aws/docker/library/node:24-alpine AS build
 
 WORKDIR /app
 
@@ -21,7 +21,7 @@ RUN npm run build --workspace=packages/types
 RUN npm run build --workspace=apps/backend
 
 # Production stage
-FROM node:24-alpine
+FROM public.ecr.aws/docker/library/node:24-alpine
 
 WORKDIR /app
 
