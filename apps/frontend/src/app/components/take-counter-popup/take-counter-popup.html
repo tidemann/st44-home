@@ -1,0 +1,75 @@
+<app-modal [open]="taskId() !== null" [title]="title()" (closeModal)="closed.emit()">
+  @if (!confirming()) {
+    @if (turnLine()) {
+      <p class="tc-label" i18n="@@takeCounterPopup.turnNow">Tur nå</p>
+      <p class="tc-now">{{ turnLine() }}</p>
+    }
+
+    <p class="tc-label" i18n="@@takeCounterPopup.whoAhead">Hvem ligger foran?</p>
+    @if (counters()) {
+      <ul class="tc-list">
+        @for (row of rows(); track row.childId) {
+          <li class="tc-row" data-take-row>
+            <span class="tc-init" aria-hidden="true">{{ row.name.charAt(0) }}</span>
+            <span class="tc-text">
+              <span class="tc-name">{{ row.name }}</span>
+              <span class="tc-meta">{{ doneLine(row.done) }}</span>
+            </span>
+            <app-take-counter-pill [count]="row.counter" />
+          </li>
+        }
+      </ul>
+      <p class="tc-meta tc-since">{{ sinceLine() }}</p>
+    }
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+    <div modal-actions class="popup-actions tc-actions">
+      @if (canReset()) {
+        <button
+          type="button"
+          class="btn btn-secondary"
+          data-take-reset
+          [disabled]="!counters()"
+          (click)="askReset()"
+          i18n="@@takeCounterPopup.reset"
+        >
+          Nullstill tellerne
+        </button>
+      }
+      <button
+        type="button"
+        class="btn btn-primary"
+        (click)="closed.emit()"
+        i18n="@@takeCounterPopup.close"
+      >
+        Lukk
+      </button>
+    </div>
+  } @else {
+    <p class="tc-body">{{ resetLine() }}</p>
+    @if (error()) {
+      <p class="tc-error" role="alert">{{ error() }}</p>
+    }
+    <div modal-actions class="popup-actions">
+      <button
+        type="button"
+        class="btn btn-secondary"
+        (click)="confirming.set(false)"
+        i18n="@@takeCounterPopup.cancel"
+      >
+        Avbryt
+      </button>
+      <button
+        type="button"
+        class="btn btn-danger"
+        data-take-reset-confirm
+        [disabled]="busy()"
+        (click)="onReset()"
+        i18n="@@takeCounterPopup.resetConfirm"
+      >
+        Nullstill
+      </button>
+    </div>
+  }
+</app-modal>

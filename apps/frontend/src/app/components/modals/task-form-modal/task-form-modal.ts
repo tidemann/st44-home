@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -25,6 +26,7 @@ import { DidditDate } from '../../../directives/diddit-date.directive';
 import type { Task, TaskRuleType, Child, CreateTaskRequest, SubtaskInput } from '@st44/types';
 import { rotationFromNextWeek } from '../../../utils/rotation-weeks';
 import { RotationOrder } from '../../rotation-order/rotation-order';
+import { TakeSwitch } from '../../take-switch/take-switch';
 import {
   SubtaskList,
   subtaskDraft,
@@ -82,6 +84,9 @@ const DUE_DAY_DEFINITE: Record<number, string> = {
   6: $localize`:@@taskFormModal.saturdayDefinite:lørdagen`,
 };
 
+/** The kinds of chore that go round, so «Alle kan ta den» can be on (ST-3957) */
+const TAKE_RULE_TYPES: TaskRuleType[] = ['weekly_rotation', 'next_in_line', 'repeating', 'monthly'];
+
 /**
  * Unified Task Form Modal
  *
@@ -101,7 +106,16 @@ const DUE_DAY_DEFINITE: Record<number, string> = {
  */
 @Component({
   selector: 'app-task-form-modal',
-  imports: [Modal, DidditMenu, DidditDate, ReactiveFormsModule, RotationOrder, SubtaskList],
+  imports: [
+    Modal,
+    DidditMenu,
+    DidditDate,
+    ReactiveFormsModule,
+    RotationOrder,
+    SubtaskList,
+    TakeSwitch,
+    NgTemplateOutlet,
+  ],
   templateUrl: './task-form-modal.html',
   styleUrl: './task-form-modal.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -343,9 +357,16 @@ export class TaskFormModal {
     intervalWeeks: ['1' as '1' | '2'],
     firstWeek: ['this' as 'this' | 'next'],
     dayOfMonth: ['1'],
+    // ST-3957: «Alle kan ta den»
+    anyoneCanTake: [false],
     repeatDays: this.fb.array<number>([]),
     assignedChildren: this.fb.array<string>([]),
   });
+
+  /** «Alle kan ta den» goes with chores that go round: a turn kind and two or more people */
+  protected showTakeSwitch(): boolean {
+    return TAKE_RULE_TYPES.includes(this.ruleType!) && this.assignedChildrenArray.length >= 2;
+  }
 
   /**
    * Submission loading state
@@ -544,6 +565,7 @@ export class TaskFormModal {
         intervalWeeks: ruleConfig.intervalWeeks === 2 ? '2' : '1',
         firstWeek: 'this',
         dayOfMonth: String(ruleConfig.dayOfMonth ?? 1),
+        anyoneCanTake: ruleConfig.anyoneCanTake === true,
       },
       { emitEvent: false },
     );
@@ -632,6 +654,7 @@ export class TaskFormModal {
         intervalWeeks: '1',
         firstWeek: 'this',
         dayOfMonth: '1',
+        anyoneCanTake: false,
       },
       { emitEvent: false },
     );
@@ -833,6 +856,14 @@ export class TaskFormModal {
    * Build rule config based on task type
    */
   private buildRuleConfig(ruleType: TaskRuleType): CreateTaskRequest['ruleConfig'] {
+    const config = this.ruleConfigFor(ruleType);
+    // ST-3957: sent only when on; a chore saved without it has it off
+    return config && this.showTakeSwitch() && this.form.controls.anyoneCanTake.value
+      ? { ...config, anyoneCanTake: true }
+      : config;
+  }
+
+  private ruleConfigFor(ruleType: TaskRuleType): CreateTaskRequest['ruleConfig'] {
     const assignedChildren = this.assignedChildrenArray.value as string[];
 
     switch (ruleType) {

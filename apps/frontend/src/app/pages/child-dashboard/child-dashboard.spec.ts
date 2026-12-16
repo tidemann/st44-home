@@ -336,6 +336,20 @@ describe('ChildDashboardComponent', () => {
     expect(el.textContent).toContain('Familien Nordmann · Barn');
   });
 
+  it('«Alle kan ta den» (ST-3957): the counter pill opens «Hvem ligger foran?» without a reset', async () => {
+    TestBed.inject(HouseholdStore).setActiveHousehold('fam');
+    todayTasks = [{ ...task('a1', 'Mate katten', 0, 'pending'), taskId: 'task-9', takeCounter: 2 }];
+    const el = await render();
+    (el.querySelector('.pill-btn') as HTMLButtonElement).click();
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    }
+    expect(api.get).toHaveBeenCalledWith('/households/fam/tasks/task-9/take-counters');
+    expect(document.body.textContent).toContain('Mathea har turen. Alle kan ta den.');
+    expect(document.body.textContent).not.toContain('Nullstill tellerne');
+  });
+
   it('after a link the informative toast is announced once', async () => {
     householdsAnswer = twoHouseholds;
     TestBed.inject(HouseholdStore).setActiveHousehold('fam');

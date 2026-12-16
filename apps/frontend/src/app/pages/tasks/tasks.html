@@ -141,6 +141,8 @@
             @for (a of overdueRows(); track a.id) {
               <app-chore-row
                 [title]="a.title"
+                [counter]="a.takeCounter ?? null"
+                (counterOpen)="counterFor.set(a)"
                 [meta]="overdueMeta(a)"
                 [note]="subtaskNote(a)"
                 [overdue]="true"
@@ -150,7 +152,7 @@
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
                 (check)="onComplete(a)"
-                (open)="onEdit(a.taskId)"
+                (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
               >
                 @if (canReassign()) {
@@ -177,6 +179,8 @@
             @for (a of waitingRows(); track a.id) {
               <app-chore-row
                 [title]="a.title"
+                [counter]="a.takeCounter ?? null"
+                (counterOpen)="counterFor.set(a)"
                 [meta]="waitingMeta(a)"
                 [note]="subtaskNote(a)"
                 [points]="points(a.points)"
@@ -185,7 +189,7 @@
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
                 (check)="onComplete(a)"
-                (open)="onEdit(a.taskId)"
+                (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
               >
                 <button
@@ -210,6 +214,8 @@
             @for (a of openRows(); track a.id) {
               <app-chore-row
                 [title]="a.title"
+                [counter]="a.takeCounter ?? null"
+                (counterOpen)="counterFor.set(a)"
                 [meta]="openMeta(a)"
                 [note]="subtaskNote(a)"
                 [points]="canReassign() ? '' : points(a.points)"
@@ -218,7 +224,7 @@
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
                 (check)="onComplete(a)"
-                (open)="onEdit(a.taskId)"
+                (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
               >
                 @if (canReassign()) {
@@ -255,12 +261,14 @@
             @for (a of doneRows(); track a.id) {
               <app-chore-row
                 [title]="a.title"
+                [counter]="a.takeCounter ?? null"
+                (counterOpen)="counterFor.set(a)"
                 [meta]="doneMeta(a)"
                 [done]="true"
                 [points]="points(earned(a))"
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
-                (open)="onEdit(a.taskId)"
+                (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
               />
             }
@@ -469,6 +477,16 @@
     (turnChanged)="onTurnChanged($event)"
   />
 
+  <!-- «Alle kan ta den» (ST-3957): the counter pill opens «Hvem ligger foran?»; parents may reset -->
+  <app-take-counter-popup
+    [householdId]="householdId()"
+    [taskId]="counterFor()?.taskId ?? null"
+    [taskName]="counterFor()?.title ?? ''"
+    [turnName]="counterFor()?.childName ?? null"
+    [canReset]="true"
+    (closed)="counterFor.set(null)"
+    (counterReset)="loadTasks(true)"
+  />
   <app-subtask-review-modal
     [chore]="reviewing()"
     [busy]="completingId() !== null"

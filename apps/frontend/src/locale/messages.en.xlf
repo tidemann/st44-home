@@ -386,6 +386,102 @@
         <source>Ferdig med <x id="title" equiv-text="title"/></source>
         <target>Done with <x id="title" equiv-text="title"/></target>
       </trans-unit>
+      <trans-unit id="takeCounter.openLabel" datatype="html">
+        <source>Hvem ligger foran?</source>
+        <target>Who is ahead?</target>
+      </trans-unit>
+      <trans-unit id="takeCounter.ahead" datatype="html">
+        <source><x id="count" equiv-text="n"/> foran</source>
+        <target><x id="count" equiv-text="n"/> ahead</target>
+      </trans-unit>
+      <trans-unit id="takeCounter.behind" datatype="html">
+        <source><x id="count" equiv-text="Math.abs(n)"/> bak</source>
+        <target><x id="count" equiv-text="Math.abs(n)"/> behind</target>
+      </trans-unit>
+      <trans-unit id="takeCounter.even" datatype="html">
+        <source>I rute</source>
+        <target>Even</target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.turnNow" datatype="html">
+        <source>Tur nå</source>
+        <target>Turn now</target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.whoAhead" datatype="html">
+        <source>Hvem ligger foran?</source>
+        <target>Who is ahead?</target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.reset" datatype="html">
+        <source> Nullstill tellerne </source>
+        <target> Reset the counters </target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.close" datatype="html">
+        <source> Lukk </source>
+        <target> Close </target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.cancel" datatype="html">
+        <source> Avbryt </source>
+        <target> Cancel </target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.resetConfirm" datatype="html">
+        <source> Nullstill </source>
+        <target> Reset </target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.resetTitle" datatype="html">
+        <source>Nullstille tellerne?</source>
+        <target>Reset the counters?</target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.turnLine" datatype="html">
+        <source><x id="name" equiv-text="name"/> har turen. Alle kan ta den.</source>
+        <target>It is <x id="name" equiv-text="name"/>'s turn. Anyone can take it.</target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.since" datatype="html">
+        <source>Telt siden <x id="day" equiv-text="day"/>. +2 er to ganger mer enn sin del, −2 er to ganger mindre.</source>
+        <target>Counted since <x id="day" equiv-text="day"/>. +2 is two times more than their share, −2 is two times less.</target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.and" datatype="html">
+        <source>og</source>
+        <target>and</target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.resetBody" datatype="html">
+        <source><x id="names" equiv-text="names"/> starter på 0 igjen i «<x id="task" equiv-text="this.taskName()"/>». Turen og historikken blir som de er.</source>
+        <target><x id="names" equiv-text="names"/> start at 0 again in “<x id="task" equiv-text="this.taskName()"/>”. The turn and the history stay as they are.</target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.loadError" datatype="html">
+        <source>Fikk ikke hentet tellerne. Prøv igjen.</source>
+        <target>Could not load the counters. Try again.</target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.done" datatype="html">
+        <source>Gjort <x id="done" equiv-text="done"/> av <x id="total" equiv-text="total"/></source>
+        <target>Done <x id="done" equiv-text="done"/> of <x id="total" equiv-text="total"/></target>
+      </trans-unit>
+      <trans-unit id="takeCounterPopup.resetError" datatype="html">
+        <source>Fikk ikke nullstilt tellerne. Prøv igjen.</source>
+        <target>Could not reset the counters. Try again.</target>
+      </trans-unit>
+      <trans-unit id="takeSwitch.label" datatype="html">
+        <source>Alle kan ta den</source>
+        <target>Anyone can take it</target>
+      </trans-unit>
+      <trans-unit id="takeSwitch.onLine" datatype="html">
+        <source>Alle i rotasjonen kan gjøre den. Hver får en teller: +2 er to ganger foran, −1 er én bak.</source>
+        <target>Everyone in the rotation can do it. Each gets a counter: +2 is two times ahead, −1 is one behind.</target>
+      </trans-unit>
+      <trans-unit id="takeSwitch.offLine" datatype="html">
+        <source>Bare den som har turen, kan gjøre den.</source>
+        <target>Only the one whose turn it is can do it.</target>
+      </trans-unit>
+      <trans-unit id="childDashboard.takeOpenMeta" datatype="html">
+        <source><x id="name" equiv-text="task.turnChildName ?? &apos;&apos;"/> sin tur – du kan ta den</source>
+        <target><x id="name" equiv-text="task.turnChildName ?? &apos;&apos;"/>'s turn – you can take it</target>
+      </trans-unit>
+      <trans-unit id="childDashboard.ownTurnMeta" datatype="html">
+        <source>Din tur – <x id="points" equiv-text="task.points"/> poeng</source>
+        <target>Your turn – <x id="points" equiv-text="task.points"/> points</target>
+      </trans-unit>
+      <trans-unit id="childDashboard.takenMeta" datatype="html">
+        <source>Allerede gjort av <x id="name" equiv-text="task.doneByName ?? &apos;&apos;"/></source>
+        <target>Already done by <x id="name" equiv-text="task.doneByName ?? &apos;&apos;"/></target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

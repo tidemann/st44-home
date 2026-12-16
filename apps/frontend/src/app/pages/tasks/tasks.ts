@@ -27,6 +27,7 @@ import { ChoreRow } from '../../components/poeng/chore-row/chore-row';
 import { GroupLabel } from '../../components/poeng/group-label/group-label';
 import { EmptyGroup } from '../../components/poeng/empty-group/empty-group';
 import { TurnPopup, type TurnPopupView } from '../../components/turn-popup/turn-popup';
+import { TakeCounterPopup } from '../../components/take-counter-popup/take-counter-popup';
 import { TurnService, nextInTurn, turnChild } from '../../services/turn.service';
 import { HouseholdStore } from '../../stores/household.store';
 import { capitalize, clockTime, dayWord, doneWhen } from '../../utils/poeng-format';
@@ -84,6 +85,7 @@ const COUNT_WORDS = [
     GroupLabel,
     EmptyGroup,
     TurnPopup,
+    TakeCounterPopup,
     SubtaskReviewModal,
   ],
   templateUrl: './tasks.html',
@@ -154,6 +156,8 @@ export class Tasks implements OnInit {
       : this.turns();
   });
   /** The open «Etter tur» popup: history, «Flytt turen» or «Skannekode» */
+  /** «Alle kan ta den» (ST-3957): the row whose counter pill was tapped */
+  protected readonly counterFor = signal<Assignment | null>(null);
   protected readonly turnPopup = signal<TaskTurn | null>(null);
   protected readonly turnView = signal<TurnPopupView>('history');
   protected readonly householdName = computed(
@@ -409,7 +413,7 @@ export class Tasks implements OnInit {
   /** "Emma – Gjort 16.10" */
   protected doneMeta(a: Assignment): string {
     const at = a.completedAt ? ` ${doneWhen(a.completedAt)}` : '';
-    return $localize`:@@tasks.doneMeta:${this.who(a)}:who: – Gjort${at}:at:`;
+    return $localize`:@@tasks.doneMeta:${a.doneByName ?? this.who(a)}:who: – Gjort${at}:at:`;
   }
 
   /** «Annenhver uke: lørdag» / "Én gang" for a template row; "Uten barn" when its children are gone */
@@ -480,6 +484,16 @@ export class Tasks implements OnInit {
     } finally {
       this.completingId.set(null);
     }
+  }
+
+  /** Day-row tap: «Alle kan ta den» chores open «Hvem ligger foran?» (ST-3957), others edit */
+  protected onOpenRow(a: Assignment): void {
+    const task = this.taskService.tasks().find((t) => t.id === a.taskId);
+    if (task?.ruleConfig?.anyoneCanTake === true) {
+      this.counterFor.set(a);
+      return;
+    }
+    this.onEdit(a.taskId);
   }
 
   /** Row tap: edit the task template behind the chore */

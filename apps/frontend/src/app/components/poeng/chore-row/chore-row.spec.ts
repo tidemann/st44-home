@@ -39,6 +39,44 @@ describe('ChoreRow', () => {
     vi.useRealTimers();
   });
 
+  describe('«Alle kan ta den» counter (ST-3957)', () => {
+    it('puts the pill first on the grey line', () => {
+      fixture.componentRef.setInput('meta', 'Emma sin tur – du kan ta den');
+      fixture.componentRef.setInput('counter', 2);
+      fixture.detectChanges();
+      const line = fixture.nativeElement.querySelector('.rm.with-pill') as HTMLElement;
+      expect(line.firstElementChild?.classList).toContain('pill-btn');
+      expect(line.firstElementChild?.firstElementChild?.tagName).toBe('APP-TAKE-COUNTER-PILL');
+      expect(line.querySelector('.take-pill')?.textContent).toBe('+2');
+      expect(line.querySelector('.rm-text')?.textContent).toBe('Emma sin tur – du kan ta den');
+    });
+    it('the pill is a button that asks the page to open «Hvem ligger foran?», not the chore', () => {
+      fixture.componentRef.setInput('meta', 'Din tur – 5 poeng');
+      fixture.componentRef.setInput('counter', -1);
+      fixture.componentRef.setInput('openable', true);
+      fixture.detectChanges();
+      let counterOpens = 0;
+      let opens = 0;
+      fixture.componentInstance.counterOpen.subscribe(() => counterOpens++);
+      fixture.componentInstance.open.subscribe(() => opens++);
+      const pill = fixture.nativeElement.querySelector('.pill-btn') as HTMLButtonElement;
+      expect(pill.getAttribute('aria-label')).toBe('Hvem ligger foran?');
+      pill.click();
+      expect(counterOpens).toBe(1);
+      expect(opens).toBe(0);
+      expect(fixture.nativeElement.querySelector('button button')).toBeNull();
+      (fixture.nativeElement.querySelector('.rowtext-btn') as HTMLButtonElement).click();
+      expect(opens).toBe(1);
+    });
+
+    it('draws no pill without a counter', () => {
+      fixture.componentRef.setInput('meta', 'Mathea – I dag');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-take-counter-pill')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.rm')?.textContent).toContain('Mathea – I dag');
+    });
+  });
+
   describe('box (ST-1413)', () => {
     it('shows the empty box by default', () => {
       expect(fixture.nativeElement.querySelector('.cb')).not.toBeNull();

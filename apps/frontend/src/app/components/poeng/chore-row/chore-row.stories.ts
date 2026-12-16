@@ -47,6 +47,11 @@ const meta: Meta<ChoreRow> = {
       control: 'text',
       description: 'Right-hand points text, e.g. "5 p" or "+10". Empty hides it',
     },
+    counter: {
+      control: 'number',
+      description:
+        '«Alle kan ta den» (ST-3957): +N / −N pill first on the grey line. Null hides it',
+    },
     checkable: {
       control: 'boolean',
       description: 'The checkbox is a real control that completes the chore',
@@ -378,5 +383,35 @@ export const EtterTurHjemSendt: Story = {
     meta: 'har turen · neste: Julie',
     points: '5 p',
     note: { text: 'Påminnelse sendt 16.49', tone: 'done' },
+  },
+};
+
+/** «Alle kan ta den»: ahead, green «+2» */
+export const CounterAhead: Story = {
+  args: {
+    title: 'Tømme oppvaskmaskinen',
+    meta: 'Din tur – 5 poeng',
+    points: '5 p',
+    counter: 2,
+  },
+};
+
+/** «Alle kan ta den»: behind, red «−1» */
+export const CounterBehind: Story = {
+  args: {
+    title: 'Tømme oppvaskmaskinen',
+    meta: 'Leon sin tur – du kan ta den',
+    points: '5 p',
+    counter: -1,
+  },
+};
+
+/** «Alle kan ta den»: even, grey «0» */
+export const CounterEven: Story = {
+  args: {
+    title: 'Tømme oppvaskmaskinen',
+    meta: 'Din tur – 5 poeng',
+    points: '5 p',
+    counter: 0,
   },
 };

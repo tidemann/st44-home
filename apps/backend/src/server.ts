@@ -14,6 +14,7 @@ import { invitationRoutes } from './routes/invitations.js';
 import { childInvitationRoutes } from './routes/child-invitations.js';
 import assignmentRoutes from './routes/assignments.js';
 import turnRoutes from './routes/turns.js';
+import takeCounterRoutes from './routes/take-counters.js';
 import analyticsRoutes from './routes/analytics.js';
 import rewardRoutes from './routes/rewards.js';
 import statsRoutes from './routes/stats.js';
@@ -242,6 +243,7 @@ async function buildApp() {
   await fastify.register(invitationRoutes);
   await fastify.register(childInvitationRoutes);
   await fastify.register(assignmentRoutes);
+  await fastify.register(takeCounterRoutes);
   await fastify.register(turnRoutes);
   await fastify.register(rewardRoutes);
   await fastify.register(analyticsRoutes);

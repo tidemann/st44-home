@@ -43,6 +43,8 @@ export interface BulkDeleteResult {
  */
 export interface MyTaskAssignment {
   id: string;
+  /** The chore (ST-3957): «Hvem ligger foran?» loads its counters */
+  taskId?: string;
   taskName: string;
   taskDescription: string | null;
   points: number;
@@ -57,6 +59,13 @@ export interface MyTaskAssignment {
   subtasks?: AssignmentSubtask[];
   // Set when the child sent the chore to a parent with sub-tasks not all done
   submittedAt?: string | null;
+  // «Alle kan ta den» (ST-3957): someone else's turn this child may take, and whose it is
+  takeOpen?: boolean;
+  turnChildName?: string | null;
+  // Done by someone other than this child; null when the child did it or it is open
+  doneByName?: string | null;
+  // The child's own +N / −N; null when the chore has no «Alle kan ta den»
+  takeCounter?: number | null;
 }
 
 /**

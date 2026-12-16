@@ -1,4 +1,5 @@
 import { FastifyInstance } from 'fastify';
+import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { authenticateUser } from '../middleware/auth.js';
 import { validateHouseholdMembership } from '../middleware/household-membership.js';
@@ -6,6 +7,7 @@ import { pool } from '../database.js';
 import { generateAssignments } from '../services/assignment-generator.js';
 import { pushService } from '../services/push.service.js';
 import { dateDoneTurnToday, passTurn } from '../services/turns.js';
+import { mayTakeTurn, takeRotation } from '../services/anyone-can-take.js';
 import {
   UNDO_COMPLETE_SECONDS,
   SetSubtaskStateRequestSchema,
@@ -13,6 +15,7 @@ import {
 } from '@st44/types';
 import { loadAssignmentSubtasks, withAssignmentSubtasks } from '../services/subtasks.js';
 import { WINDOW_DUE_DATE_SQL } from '../services/recurrence.js';
+import { loadTakeCounters, type TakeCounters } from './take-counters.js';
 import { withTransaction, validateBody, validateParams, validateQuery } from '../utils/index.js';
 import {
   getChildTasksSchema,
@@ -47,6 +50,49 @@ class TransactionValidationError extends Error {
     super(message);
     this.name = 'TransactionValidationError';
   }
+}
+
+interface AlreadyDoneBody {
+  error: string;
+  code: 'ALREADY_DONE';
+  doneByChildId: string;
+  doneByName: string;
+}
+
+/** «Alle kan ta den» (ST-3957): the turn was taken by someone else first («Allerede gjort av Emma») */
+class AlreadyDoneError extends Error {
+  constructor(public body: AlreadyDoneBody) {
+    super(body.error);
+    this.name = 'AlreadyDoneError';
+  }
+}
+
+/** Who did a completed assignment, when it was not the user asking; null when it was them */
+async function alreadyDoneBy(
+  assignmentId: string,
+  userId: string | undefined,
+  db: Pool | PoolClient = pool,
+): Promise<AlreadyDoneBody | null> {
+  const result = await db.query(
+    `SELECT tc.child_id, c.name, c.user_id
+     FROM task_completions tc
+     JOIN children c ON c.id = tc.child_id
+     WHERE tc.task_assignment_id = $1
+       -- only someone in the household may learn who did it
+       AND EXISTS (SELECT 1 FROM household_members hm
+                   WHERE hm.household_id = c.household_id AND hm.user_id = $2)
+     ORDER BY tc.completed_at DESC
+     LIMIT 1`,
+    [assignmentId, userId ?? null],
+  );
+  const doer = result.rows[0];
+  if (!doer || doer.user_id === userId) return null;
+  return {
+    error: `Already done by ${doer.name}`,
+    code: 'ALREADY_DONE',
+    doneByChildId: doer.child_id,
+    doneByName: doer.name,
+  };
 }
 
 // Schema for assignment ID param
@@ -625,8 +671,10 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             t.description,
             t.rule_type,
             t.points,
+            t.rule_config,
             ta.child_id,
             c.name as child_name,
+            cb.name as done_by_name,
             COALESCE(c.is_adult, FALSE) as child_is_adult,
             ta.date::text as date,
             ta.status,
@@ -637,6 +685,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
           FROM task_assignments ta
           JOIN tasks t ON ta.task_id = t.id
           LEFT JOIN children c ON ta.child_id = c.id
+          LEFT JOIN children cb ON ta.completed_by = cb.id
           LEFT JOIN task_completions tc ON ta.id = tc.task_assignment_id
           WHERE t.household_id = $1 AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending')
         `;
@@ -667,6 +716,22 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
 
         const result = await pool.query(query, queryParams);
 
+        // ST-3957: the viewing adult's own counter, only on chores whose rotation they are in
+        const adult = await pool.query<{ id: string }>(
+          'SELECT id FROM children WHERE user_id = $1 AND household_id = $2 AND is_adult = TRUE',
+          [request.user?.userId, householdId],
+        );
+        const adultId = adult.rows[0]?.id;
+        const takeCounters = adultId
+          ? await loadTakeCounters(pool, householdId, [
+              ...new Set(
+                result.rows
+                  .filter((row) => takeRotation(row.rule_type, row.rule_config).includes(adultId))
+                  .map((row) => row.task_id as string),
+              ),
+            ])
+          : new Map<string, TakeCounters>();
+
         // Transform to expected response format (camelCase to match @st44/types Assignment schema)
         const assignments = result.rows.map((row) => ({
           id: row.id,
@@ -686,6 +751,10 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
           dueDate: row.due_date ?? null,
           points: row.points ?? 0,
           submittedAt: row.submitted_at ? row.submitted_at.toISOString() : null,
+          doneByName: row.done_by_name ?? null,
+          takeCounter:
+            takeCounters.get(row.task_id)?.rows.find((counter) => counter.childId === adultId)
+              ?.counter ?? null,
         }));
 
         return reply.code(200).send({
@@ -860,7 +929,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         // Fetch assignment with task details for points and authorization
         const assignmentResult = await pool.query(
           `SELECT ta.id, ta.household_id, ta.child_id, ta.status, ta.task_id, t.points, t.rule_type,
-                  COALESCE(c.is_adult, FALSE) AS child_is_adult
+                  t.rule_config, COALESCE(c.is_adult, FALSE) AS child_is_adult
            FROM task_assignments ta
            JOIN tasks t ON ta.task_id = t.id
            LEFT JOIN children c ON c.id = ta.child_id
@@ -875,6 +944,13 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         }
 
         const assignment = assignmentResult.rows[0];
+        const anyoneCanTake = takeRotation(assignment.rule_type, assignment.rule_config).length > 0;
+
+        // «Alle kan ta den» (ST-3957): someone else in the rotation got there first
+        if (assignment.status === 'completed' && anyoneCanTake) {
+          const doneBy = await alreadyDoneBy(assignmentId, request.user?.userId);
+          if (doneBy) return reply.code(409).send(doneBy);
+        }
 
         // Check if already completed (idempotent - return existing completion)
         if (assignment.status === 'completed') {
@@ -922,6 +998,8 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         }
 
         const userRole = membershipResult.rows[0].role;
+        // Who did it: the assigned child, or (with «Alle kan ta den») the child who took the turn
+        let doerChildId: string | null = assignment.child_id;
 
         // If user is a child, verify they own this assignment
         if (userRole === 'child') {
@@ -945,18 +1023,23 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
 
           const childId = childResult.rows[0].id;
 
-          // SECURITY: Verify assignment is for this child
-          if (assignment.child_id !== childId) {
+          // SECURITY: Verify assignment is for this child, or (ST-3957) that the chore has
+          // «Alle kan ta den» and both are in its rotation
+          if (
+            !mayTakeTurn(assignment.rule_type, assignment.rule_config, assignment.child_id, childId)
+          ) {
             return reply.code(403).send({
               error: 'You can only complete tasks assigned to you',
             });
           }
+          doerChildId = childId;
         }
 
         // Use transaction to ensure atomicity
         const result = await withTransaction(pool, async (client) => {
-          // «Etter tur»: lock the task first, as a scan does, so a tick and a scan cannot both pass the turn
-          if (assignment.rule_type === 'next_in_line') {
+          // «Etter tur» and «Alle kan ta den»: lock the task first, as a scan does, so a tick and
+          // a scan (or two children's ticks) cannot both pass the turn
+          if (assignment.rule_type === 'next_in_line' || anyoneCanTake) {
             await client.query('SELECT id FROM tasks WHERE id = $1 FOR UPDATE', [
               assignment.task_id,
             ]);
@@ -981,21 +1064,26 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             }
             pointsEarned = summary.earned;
           }
-          // ST-3442: a parent's own chore (adult profile) earns no points
-          if (assignment.child_is_adult === true) {
+          // ST-3442: a parent's own chore (adult profile) earns no points; a child who took the turn does (ST-3971)
+          if (assignment.child_is_adult === true && doerChildId === assignment.child_id) {
             pointsEarned = 0;
           }
 
-          // Update assignment status
+          // Update assignment status; completed_by only when someone else took the turn (ST-3957)
           const updateResult = await client.query(
             `UPDATE task_assignments
-             SET status = 'completed'
+             SET status = 'completed',
+                 completed_by = CASE WHEN $2::uuid IS DISTINCT FROM child_id THEN $2::uuid END
              WHERE id = $1 AND status = 'pending'
              RETURNING id, status, child_id, task_id`,
-            [assignmentId],
+            [assignmentId, doerChildId],
           );
 
           if (updateResult.rows.length === 0) {
+            if (anyoneCanTake) {
+              const doneBy = await alreadyDoneBy(assignmentId, request.user?.userId, client);
+              if (doneBy) throw new AlreadyDoneError(doneBy);
+            }
             throw new TransactionValidationError(
               400,
               'Failed to complete assignment - status may have changed',
@@ -1010,13 +1098,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             `INSERT INTO task_completions (household_id, task_assignment_id, child_id, completed_at, points_earned, completed_via)
              VALUES ($1, $2, $3, $4, $5, 'app')
              RETURNING id, points_earned, completed_at`,
-            [
-              assignment.household_id,
-              assignmentId,
-              completedAssignment.child_id,
-              completedAt,
-              pointsEarned,
-            ],
+            [assignment.household_id, assignmentId, doerChildId, completedAt, pointsEarned],
           );
 
           const completion = completionResult.rows[0];
@@ -1059,6 +1141,9 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             details: error.issues.map((e) => ({ path: e.path.join('.'), message: e.message })),
           });
         }
+        if (error instanceof AlreadyDoneError) {
+          return reply.code(409).send(error.body);
+        }
         if (error instanceof TransactionValidationError) {
           return reply.code(error.statusCode).send({
             error: error.message,
@@ -1091,7 +1176,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         const { assignmentId } = validateParams(assignmentIdParamSchema, request);
 
         const assignmentResult = await pool.query(
-          `SELECT ta.id, ta.household_id, ta.child_id, ta.status
+          `SELECT ta.id, ta.household_id, ta.child_id, ta.completed_by, ta.status
            FROM task_assignments ta
            WHERE ta.id = $1`,
           [assignmentId],
@@ -1139,7 +1224,8 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             });
           }
 
-          if (assignment.child_id !== childResult.rows[0].id) {
+          // «Alle kan ta den» (ST-3971): a taken turn is undone by the one who took it, not the turn's owner
+          if ((assignment.completed_by ?? assignment.child_id) !== childResult.rows[0].id) {
             return reply.code(403).send({
               error: 'You can only undo tasks assigned to you',
             });
@@ -1222,7 +1308,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
 
           await client.query(
             `UPDATE task_assignments
-             SET status = 'pending'
+             SET status = 'pending', completed_by = NULL
              WHERE id = $1 AND status = 'completed'`,
             [assignmentId],
           );

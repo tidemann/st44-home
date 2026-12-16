@@ -49,11 +49,13 @@ All sample users use the same password for convenience:
 ## Sample Data Overview
 
 ### The Smith Family
+
 - **Parent**: Test Parent 1 (parent1@test.local)
 - **Children**: Emma Smith (8), Noah Smith (10)
 - **Tasks**: Clean Room, Do Homework, Feed Pet
 
 ### The Johnson Family
+
 - **Parent**: Test Parent 2 (parent2@test.local)
 - **Children**: Olivia Johnson (7), Liam Johnson (9), Ava Johnson (11)
 - **Tasks**: Load Dishwasher, Take Out Trash

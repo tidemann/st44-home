@@ -29,6 +29,7 @@ import { giveTurnTo, syncTurn, withNewScanCode } from '../services/turns.js';
 import { monthlyDay } from '../services/recurrence.js';
 import type { PoolClient } from 'pg';
 import { loadTaskSubtasks, saveSubtasks } from '../services/subtasks.js';
+import { withTakeCount } from '../services/anyone-can-take.js';
 import { withTransaction } from '../utils/index.js';
 
 interface HouseholdParams {
@@ -97,6 +98,8 @@ type NormalizedRuleConfig = {
   startWeek?: string;
   dayOfMonth?: number;
   startMonth?: string;
+  anyoneCanTake?: boolean;
+  takeJoinedAt?: Record<string, string>;
 } | null;
 
 function normalizeRuleConfig(ruleConfig: unknown): NormalizedRuleConfig | undefined {
@@ -150,6 +153,12 @@ function normalizeRuleConfig(ruleConfig: unknown): NormalizedRuleConfig | undefi
   }
   if (typeof obj.startMonth === 'string') {
     normalized.startMonth = obj.startMonth;
+  }
+  if (typeof obj.anyoneCanTake === 'boolean') {
+    normalized.anyoneCanTake = obj.anyoneCanTake;
+  }
+  if (typeof obj.takeJoinedAt === 'object' && obj.takeJoinedAt !== null) {
+    normalized.takeJoinedAt = obj.takeJoinedAt as Record<string, string>;
   }
 
   return normalized;
@@ -552,6 +561,8 @@ async function createTask(request: FastifyRequest<CreateTaskRequest>, reply: Fas
             dayOfMonth: normalizedRuleConfig.dayOfMonth,
           }),
           ...(normalizedRuleConfig.startMonth && { startMonth: normalizedRuleConfig.startMonth }),
+          // «Alle kan ta den» (ST-3957): the count starts now; takeJoinedAt is the server's
+          ...(normalizedRuleConfig.anyoneCanTake === true && { anyoneCanTake: true }),
         }
       : null;
 
@@ -559,8 +570,8 @@ async function createTask(request: FastifyRequest<CreateTaskRequest>, reply: Fas
     const save = (scanCode: string | null) =>
       withTransaction(db, async (client) => {
         const result = await client.query(
-          `INSERT INTO tasks (household_id, name, description, points, rule_type, rule_config, deadline, scan_code)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          `INSERT INTO tasks (household_id, name, description, points, rule_type, rule_config, deadline, scan_code, take_count_since)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9::boolean THEN NOW() END)
          RETURNING id, household_id, name, description, points, rule_type, rule_config, deadline, scan_code, active, created_at, updated_at`,
           [
             householdId,
@@ -573,6 +584,7 @@ async function createTask(request: FastifyRequest<CreateTaskRequest>, reply: Fas
               : JSON.stringify(ruleConfigForStorage),
             deadline,
             scanCode,
+            ruleConfigForStorage?.anyoneCanTake === true,
           ],
         );
         if (subtasks.length > 0) {
@@ -897,6 +909,15 @@ async function updateTask(request: FastifyRequest<UpdateTaskRequest>, reply: Fas
     if (ruleType !== undefined) {
       updates.push(`rule_type = $${paramIndex++}`);
       values.push(ruleType);
+    }
+    if (ruleConfig !== undefined && normalizedRuleConfig) {
+      // «Alle kan ta den» (ST-3957): turning it on starts the count; joins and leaves are kept
+      const take = withTakeCount(
+        normalizeRuleConfig(before.rows[0]?.rule_config),
+        normalizedRuleConfig,
+      );
+      normalizedRuleConfig = take.config;
+      if (take.startCount) updates.push('take_count_since = NOW()');
     }
     if (ruleConfig !== undefined) {
       updates.push(`rule_config = $${paramIndex++}`);

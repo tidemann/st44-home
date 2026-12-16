@@ -202,10 +202,11 @@ export class PushService {
               ARRAY(
                 SELECT hm.user_id FROM household_members hm
                 WHERE hm.household_id = ta.household_id AND hm.role IN ('admin', 'parent')
+       -- «Alle kan ta den» (ST-3971): name the child who did it, not whose turn it was
               ) AS parent_ids
        FROM task_assignments ta
        JOIN tasks t ON t.id = ta.task_id
-       LEFT JOIN children c ON c.id = ta.child_id
+       LEFT JOIN children c ON c.id = COALESCE(ta.completed_by, ta.child_id)
        WHERE ta.id = $1`,
       [assignmentId],
     );

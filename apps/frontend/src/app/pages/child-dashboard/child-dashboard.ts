@@ -24,6 +24,7 @@ import { DailyPointsChart } from '../../components/daily-points-chart/daily-poin
 import { NotificationSettings } from '../../components/notification-settings/notification-settings';
 import { PageComponent } from '../../components/page/page';
 import { ChoreRow } from '../../components/poeng/chore-row/chore-row';
+import { TakeCounterPopup } from '../../components/take-counter-popup/take-counter-popup';
 import { GroupLabel } from '../../components/poeng/group-label/group-label';
 import { PointsMeter } from '../../components/poeng/points-meter/points-meter';
 import {
@@ -75,6 +76,7 @@ interface TickState {
     PageComponent,
     LoadingRows,
     ChoreRow,
+    TakeCounterPopup,
     GroupLabel,
     PointsMeter,
     TickMoment,
@@ -132,6 +134,15 @@ export class ChildDashboardComponent implements OnInit {
    */
   protected readonly households = this.householdStore.households;
   protected readonly activeHouseholdId = this.householdStore.activeHouseholdId;
+
+  /** «Alle kan ta den» (ST-3957): the row whose counter pill was tapped */
+  protected readonly counterFor = signal<MyTaskAssignment | null>(null);
+  /** Whose turn it is: someone else's on a turn the child may take, else the child's own */
+  protected readonly counterTurnName = computed(() => {
+    const task = this.counterFor();
+    if (!task) return null;
+    return task.takeOpen ? (task.turnChildName ?? null) : this.childName() || null;
+  });
   protected readonly multiHousehold = computed(() => this.households().length > 1);
   protected readonly subline = computed(() => {
     const active = this.householdStore.activeHousehold();
@@ -169,7 +180,14 @@ export class ChildDashboardComponent implements OnInit {
       this.otherTurns().length > 0,
   );
   pendingTasks = computed(() => this.tasks().filter((t) => t.status === 'pending'));
-  completedTasks = computed(() => this.tasks().filter((t) => t.status === 'completed'));
+  // A turn someone else did first is not the child's own «Gjort» (ST-3957)
+  completedTasks = computed(() =>
+    this.tasks().filter((t) => t.status === 'completed' && !t.doneByName),
+  );
+  /** «Allerede gjort av Emma»: a turn the child could take, done by someone else first */
+  takenByOthers = computed(() =>
+    this.tasks().filter((t) => t.status === 'completed' && !!t.doneByName),
+  );
   /** «De voksne i dag»: the parents' chores, read-only (ST-3442 drawing 3b) */
   adultTasks = computed(() => this.taskService.myTasksResponse()?.adultTasks ?? []);
 
@@ -409,6 +427,11 @@ export class ChildDashboardComponent implements OnInit {
       });
       this.refreshBalance();
     } catch (error) {
+      // Someone else did the turn first (ST-3957): reload, the row reads «Allerede gjort av …»
+      if (isAlreadyDone(error)) {
+        await this.loadMyTasks();
+        return;
+      }
       console.error('Failed to complete task:', error);
       this.errorMessage.set(
         $localize`:@@childDashboard.errMarkDone:Kunne ikke merke oppgaven som ferdig. Prøv igjen.`,
@@ -459,11 +482,23 @@ export class ChildDashboardComponent implements OnInit {
 
   /** "I dag – 10 poeng"; a weekly or 7-day chore "Frist søndag – 5 poeng", on the day "Frist i dag" */
   openMeta(task: MyTaskAssignment): string {
+    // «Alle kan ta den» (ST-3957): someone else's turn, or the child's own with its counter
+    if (task.takeOpen) {
+      return $localize`:@@childDashboard.takeOpenMeta:${task.turnChildName ?? ''}:name: sin tur – du kan ta den`;
+    }
+    if (task.takeCounter != null) {
+      return $localize`:@@childDashboard.ownTurnMeta:Din tur – ${task.points}:points: poeng`;
+    }
     // Every-other-week and monthly chores stay open 7 days (ST-3467)
     if (task.ruleType === 'weekly_rotation' || task.dueDate) {
       return $localize`:@@childDashboard.deadlineMeta:Frist ${dayWord(task.dueDate ?? task.date)}:day: – ${task.points}:points: poeng`;
     }
     return $localize`:@@childDashboard.openMeta:${capitalize(dayWord(task.date))}:day: – ${task.points}:points: poeng`;
+  }
+
+  /** «Allerede gjort av Emma» (ST-3957) */
+  takenMeta(task: MyTaskAssignment): string {
+    return $localize`:@@childDashboard.takenMeta:Allerede gjort av ${task.doneByName ?? ''}:name:`;
   }
 
   /** "Gjort 15.30 – 10 poeng" */
@@ -520,6 +555,15 @@ export class ChildDashboardComponent implements OnInit {
 }
 
 /** Why «Angre» did not go through, in words a child understands */
+/** 409 ALREADY_DONE: a turn under «Alle kan ta den» that someone else just did (ST-3957) */
+function isAlreadyDone(err: unknown): boolean {
+  return (
+    err instanceof HttpErrorResponse &&
+    err.status === 409 &&
+    (err.error as { code?: string } | null)?.code === 'ALREADY_DONE'
+  );
+}
+
 function undoErrorText(err: unknown): string {
   if (err instanceof HttpErrorResponse && err.status === 409) {
     const body = err.error as { error?: string; message?: string } | null;

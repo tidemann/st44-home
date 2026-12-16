@@ -42,7 +42,8 @@ VALUES
   ('053', 'reapply_single_task_and_expired_checks', NOW()),
   ('054', 'add_redemption_decision', NOW()),
   ('064', 'record_missing_migration_versions', NOW()),
-  ('065', 'monthly_rule_type', NOW())
+  ('065', 'monthly_rule_type', NOW()),
+  ('066', 'anyone_can_take', NOW())
 ON CONFLICT (version) DO NOTHING;
 
 -- Users table for authentication (supports email/password and OAuth)
@@ -165,6 +166,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   deadline TIMESTAMP WITH TIME ZONE,
   active BOOLEAN NOT NULL DEFAULT true,
   scan_code VARCHAR(16), -- Added in migration 058: code in the «Etter tur» QR/NFC link
+  take_count_since TIMESTAMP WITH TIME ZONE, -- migration 066: start of the «Alle kan ta den» count (rule_config.anyoneCanTake)
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -213,6 +215,7 @@ CREATE TABLE IF NOT EXISTS task_assignments (
   reminder_sent_at TIMESTAMP WITH TIME ZONE, -- Added in migration 052: "due" push reminder sent
   submitted_at TIMESTAMP WITH TIME ZONE, -- Added in migration 057: sent to a parent for approval
   next_turn_notified_at TIMESTAMP WITH TIME ZONE, -- Added in migration 062: "din tur neste gang" push sent
+  completed_by UUID REFERENCES children(id) ON DELETE SET NULL, -- migration 066: who did it, when not the assigned child
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
