@@ -78,9 +78,12 @@ async function alreadyDoneBy(
      FROM task_completions tc
      JOIN children c ON c.id = tc.child_id
      WHERE tc.task_assignment_id = $1
+       -- only someone in the household may learn who did it
+       AND EXISTS (SELECT 1 FROM household_members hm
+                   WHERE hm.household_id = c.household_id AND hm.user_id = $2)
      ORDER BY tc.completed_at DESC
      LIMIT 1`,
-    [assignmentId],
+    [assignmentId, userId ?? null],
   );
   const doer = result.rows[0];
   if (!doer || doer.user_id === userId) return null;

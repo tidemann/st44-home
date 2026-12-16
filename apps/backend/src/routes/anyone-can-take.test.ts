@@ -344,4 +344,28 @@ describe('Alle kan ta den (ST-3957)', () => {
     );
     assert.strictEqual(completions.rows.length, 0);
   });
+
+  test('someone outside the household is not told who took the turn', async () => {
+    const taskId = await insertTask(
+      'Rydde gangen',
+      [child.Emma, child.Jonas, child.Mathea],
+      new Date(Date.now() - 60_000).toISOString(),
+    );
+    const assignmentId = await insertTurn(taskId, child.Emma);
+    const done = await complete(assignmentId, 'Jonas');
+    assert.strictEqual(done.statusCode, 200, done.body);
+
+    const outsider = await registerAndLogin(
+      app,
+      `test-st3957-outsider-${Date.now()}@example.com`,
+      'TestPass123!',
+    );
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/assignments/${assignmentId}/complete`,
+      headers: { Authorization: `Bearer ${outsider.accessToken}` },
+    });
+    assert.notStrictEqual(response.statusCode, 409, response.body);
+    assert.ok(!response.body.includes('Jonas'), response.body);
+  });
 });
