@@ -280,6 +280,7 @@ button.cb:disabled {
   position: relative;
   display: inline-flex;
   flex: none;
+  margin-block: -3px; /* the 22 px pill takes the 16 px meta line, so the row stays 68 px */
   padding: 0;
   border: 0;
   background: none;
