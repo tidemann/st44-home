@@ -486,6 +486,16 @@ export class Tasks implements OnInit {
     }
   }
 
+  /** Day-row tap: «Alle kan ta den» chores open «Hvem ligger foran?» (ST-3957), others edit */
+  protected onOpenRow(a: Assignment): void {
+    const task = this.taskService.tasks().find((t) => t.id === a.taskId);
+    if (task?.ruleConfig?.anyoneCanTake === true) {
+      this.counterFor.set(a);
+      return;
+    }
+    this.onEdit(a.taskId);
+  }
+
   /** Row tap: edit the task template behind the chore */
   protected onEdit(taskId: string): void {
     const task = this.taskService.tasks().find((t) => t.id === taskId);

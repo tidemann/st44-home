@@ -373,6 +373,33 @@ describe('Tasks (Poeng task list)', () => {
       expect(document.body.textContent).toContain('Emma har turen. Alle kan ta den.');
       expect(document.body.textContent).toContain('Nullstill tellerne');
     });
+
+    it('a parent outside the rotation opens «Hvem ligger foran?» by tapping the row', async () => {
+      mockTaskService.tasks.set([
+        { ...task, ruleConfig: { ...task.ruleConfig, anyoneCanTake: true } },
+      ]);
+      mockDay.load.mockResolvedValue({
+        today: [assignment({ id: 'take-emma', takeCounter: null })],
+        overdue: [],
+      });
+      fixture.detectChanges();
+      await component['loadTasks']();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.pill-btn')).toBeNull();
+      component['onOpenRow'](component['openRows']()[0]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(mockCounters.counters).toHaveBeenCalledWith('household-1', 'task-1');
+      expect(component['editOpen']()).toBe(false);
+    });
+
+    it('a chore without «Alle kan ta den» still opens the edit form on tap', async () => {
+      await component['loadTasks']();
+      component['onOpenRow'](component['openRows']()[0]);
+      expect(component['editOpen']()).toBe(true);
+      expect(component['counterFor']()).toBeNull();
+    });
   });
 
   describe('actions', () => {

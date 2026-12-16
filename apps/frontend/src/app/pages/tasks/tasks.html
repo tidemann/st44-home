@@ -152,7 +152,7 @@
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
                 (check)="onComplete(a)"
-                (open)="onEdit(a.taskId)"
+                (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
               >
                 @if (canReassign()) {
@@ -189,7 +189,7 @@
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
                 (check)="onComplete(a)"
-                (open)="onEdit(a.taskId)"
+                (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
               >
                 <button
@@ -224,7 +224,7 @@
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
                 (check)="onComplete(a)"
-                (open)="onEdit(a.taskId)"
+                (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
               >
                 @if (canReassign()) {
@@ -268,7 +268,7 @@
                 [points]="points(earned(a))"
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
-                (open)="onEdit(a.taskId)"
+                (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
               />
             }
