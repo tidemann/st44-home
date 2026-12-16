@@ -1208,6 +1208,38 @@ describe('Assignments API', () => {
       assert.ok(body.error.includes('only complete tasks assigned to you'));
     });
 
+    test('child cannot see another childs done assignment (403, not 200)', async () => {
+      const otherDate = new Date(testDate);
+      otherDate.setDate(otherDate.getDate() + 2);
+      const otherDateStr = otherDate.toISOString().split('T')[0];
+
+      const otherAssignmentResult = await pool.query(
+        `INSERT INTO task_assignments (household_id, task_id, child_id, date, status)
+         VALUES ($1, $2, $3, $4, 'pending')
+         RETURNING id`,
+        [householdId, taskId, childIds[1], otherDateStr],
+      );
+      const otherAssignmentId = otherAssignmentResult.rows[0].id;
+
+      const done = await app.inject({
+        method: 'POST',
+        url: `/api/assignments/${otherAssignmentId}/complete`,
+        headers: { Authorization: `Bearer ${parentToken}` },
+      });
+      assert.strictEqual(done.statusCode, 200);
+
+      const response = await app.inject({
+        method: 'POST',
+        url: `/api/assignments/${otherAssignmentId}/complete`,
+        headers: { Authorization: `Bearer ${childToken}` },
+      });
+
+      assert.strictEqual(response.statusCode, 403);
+      const body = JSON.parse(response.body);
+      assert.ok(body.error.includes('only complete tasks assigned to you'));
+      assert.strictEqual(body.completion, undefined);
+    });
+
     test('parent can complete assignment', async () => {
       const response = await app.inject({
         method: 'POST',

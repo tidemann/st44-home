@@ -946,45 +946,6 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         const assignment = assignmentResult.rows[0];
         const anyoneCanTake = takeRotation(assignment.rule_type, assignment.rule_config).length > 0;
 
-        // «Alle kan ta den» (ST-3957): someone else in the rotation got there first
-        if (assignment.status === 'completed' && anyoneCanTake) {
-          const doneBy = await alreadyDoneBy(assignmentId, request.user?.userId);
-          if (doneBy) return reply.code(409).send(doneBy);
-        }
-
-        // Check if already completed (idempotent - return existing completion)
-        if (assignment.status === 'completed') {
-          const existingCompletion = await pool.query(
-            `SELECT id, points_earned, completed_at
-             FROM task_completions
-             WHERE task_assignment_id = $1`,
-            [assignmentId],
-          );
-
-          if (existingCompletion.rows.length > 0) {
-            const completion = existingCompletion.rows[0];
-            return reply.code(200).send({
-              taskAssignment: {
-                id: assignment.id,
-                status: 'completed',
-                completedAt: completion.completed_at,
-              },
-              completion: {
-                id: completion.id,
-                pointsEarned: completion.points_earned,
-                completedAt: completion.completed_at,
-              },
-            });
-          }
-        }
-
-        // Check if status is pending
-        if (assignment.status !== 'pending') {
-          return reply.code(400).send({
-            error: 'Only pending assignments can be completed',
-          });
-        }
-
         // Authorization: Check if user is member of household
         const membershipResult = await pool.query(
           'SELECT role FROM household_members WHERE household_id = $1 AND user_id = $2',
@@ -1033,6 +994,45 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             });
           }
           doerChildId = childId;
+        }
+
+        // «Alle kan ta den» (ST-3957): someone else in the rotation got there first
+        if (assignment.status === 'completed' && anyoneCanTake) {
+          const doneBy = await alreadyDoneBy(assignmentId, request.user?.userId);
+          if (doneBy) return reply.code(409).send(doneBy);
+        }
+
+        // Check if already completed (idempotent - return existing completion)
+        if (assignment.status === 'completed') {
+          const existingCompletion = await pool.query(
+            `SELECT id, points_earned, completed_at
+             FROM task_completions
+             WHERE task_assignment_id = $1`,
+            [assignmentId],
+          );
+
+          if (existingCompletion.rows.length > 0) {
+            const completion = existingCompletion.rows[0];
+            return reply.code(200).send({
+              taskAssignment: {
+                id: assignment.id,
+                status: 'completed',
+                completedAt: completion.completed_at,
+              },
+              completion: {
+                id: completion.id,
+                pointsEarned: completion.points_earned,
+                completedAt: completion.completed_at,
+              },
+            });
+          }
+        }
+
+        // Check if status is pending
+        if (assignment.status !== 'pending') {
+          return reply.code(400).send({
+            error: 'Only pending assignments can be completed',
+          });
         }
 
         // Use transaction to ensure atomicity
