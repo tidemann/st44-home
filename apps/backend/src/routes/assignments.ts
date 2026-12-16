@@ -1,4 +1,5 @@
 import { FastifyInstance } from 'fastify';
+import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { authenticateUser } from '../middleware/auth.js';
 import { validateHouseholdMembership } from '../middleware/household-membership.js';
@@ -6,6 +7,7 @@ import { pool } from '../database.js';
 import { generateAssignments } from '../services/assignment-generator.js';
 import { pushService } from '../services/push.service.js';
 import { dateDoneTurnToday, passTurn } from '../services/turns.js';
+import { mayTakeTurn, takeRotation } from '../services/anyone-can-take.js';
 import {
   UNDO_COMPLETE_SECONDS,
   SetSubtaskStateRequestSchema,
@@ -47,6 +49,46 @@ class TransactionValidationError extends Error {
     super(message);
     this.name = 'TransactionValidationError';
   }
+}
+
+interface AlreadyDoneBody {
+  error: string;
+  code: 'ALREADY_DONE';
+  doneByChildId: string;
+  doneByName: string;
+}
+
+/** «Alle kan ta den» (ST-3957): the turn was taken by someone else first («Allerede gjort av Emma») */
+class AlreadyDoneError extends Error {
+  constructor(public body: AlreadyDoneBody) {
+    super(body.error);
+    this.name = 'AlreadyDoneError';
+  }
+}
+
+/** Who did a completed assignment, when it was not the user asking; null when it was them */
+async function alreadyDoneBy(
+  assignmentId: string,
+  userId: string | undefined,
+  db: Pool | PoolClient = pool,
+): Promise<AlreadyDoneBody | null> {
+  const result = await db.query(
+    `SELECT tc.child_id, c.name, c.user_id
+     FROM task_completions tc
+     JOIN children c ON c.id = tc.child_id
+     WHERE tc.task_assignment_id = $1
+     ORDER BY tc.completed_at DESC
+     LIMIT 1`,
+    [assignmentId],
+  );
+  const doer = result.rows[0];
+  if (!doer || doer.user_id === userId) return null;
+  return {
+    error: `Already done by ${doer.name}`,
+    code: 'ALREADY_DONE',
+    doneByChildId: doer.child_id,
+    doneByName: doer.name,
+  };
 }
 
 // Schema for assignment ID param
@@ -860,7 +902,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         // Fetch assignment with task details for points and authorization
         const assignmentResult = await pool.query(
           `SELECT ta.id, ta.household_id, ta.child_id, ta.status, ta.task_id, t.points, t.rule_type,
-                  COALESCE(c.is_adult, FALSE) AS child_is_adult
+                  t.rule_config, COALESCE(c.is_adult, FALSE) AS child_is_adult
            FROM task_assignments ta
            JOIN tasks t ON ta.task_id = t.id
            LEFT JOIN children c ON c.id = ta.child_id
@@ -875,6 +917,13 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         }
 
         const assignment = assignmentResult.rows[0];
+        const anyoneCanTake = takeRotation(assignment.rule_type, assignment.rule_config).length > 0;
+
+        // «Alle kan ta den» (ST-3957): someone else in the rotation got there first
+        if (assignment.status === 'completed' && anyoneCanTake) {
+          const doneBy = await alreadyDoneBy(assignmentId, request.user?.userId);
+          if (doneBy) return reply.code(409).send(doneBy);
+        }
 
         // Check if already completed (idempotent - return existing completion)
         if (assignment.status === 'completed') {
@@ -922,6 +971,8 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         }
 
         const userRole = membershipResult.rows[0].role;
+        // Who did it: the assigned child, or (with «Alle kan ta den») the child who took the turn
+        let doerChildId: string | null = assignment.child_id;
 
         // If user is a child, verify they own this assignment
         if (userRole === 'child') {
@@ -945,18 +996,23 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
 
           const childId = childResult.rows[0].id;
 
-          // SECURITY: Verify assignment is for this child
-          if (assignment.child_id !== childId) {
+          // SECURITY: Verify assignment is for this child, or (ST-3957) that the chore has
+          // «Alle kan ta den» and both are in its rotation
+          if (
+            !mayTakeTurn(assignment.rule_type, assignment.rule_config, assignment.child_id, childId)
+          ) {
             return reply.code(403).send({
               error: 'You can only complete tasks assigned to you',
             });
           }
+          doerChildId = childId;
         }
 
         // Use transaction to ensure atomicity
         const result = await withTransaction(pool, async (client) => {
-          // «Etter tur»: lock the task first, as a scan does, so a tick and a scan cannot both pass the turn
-          if (assignment.rule_type === 'next_in_line') {
+          // «Etter tur» and «Alle kan ta den»: lock the task first, as a scan does, so a tick and
+          // a scan (or two children's ticks) cannot both pass the turn
+          if (assignment.rule_type === 'next_in_line' || anyoneCanTake) {
             await client.query('SELECT id FROM tasks WHERE id = $1 FOR UPDATE', [
               assignment.task_id,
             ]);
@@ -986,16 +1042,21 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             pointsEarned = 0;
           }
 
-          // Update assignment status
+          // Update assignment status; completed_by only when someone else took the turn (ST-3957)
           const updateResult = await client.query(
             `UPDATE task_assignments
-             SET status = 'completed'
+             SET status = 'completed',
+                 completed_by = CASE WHEN $2::uuid IS DISTINCT FROM child_id THEN $2::uuid END
              WHERE id = $1 AND status = 'pending'
              RETURNING id, status, child_id, task_id`,
-            [assignmentId],
+            [assignmentId, doerChildId],
           );
 
           if (updateResult.rows.length === 0) {
+            if (anyoneCanTake) {
+              const doneBy = await alreadyDoneBy(assignmentId, request.user?.userId, client);
+              if (doneBy) throw new AlreadyDoneError(doneBy);
+            }
             throw new TransactionValidationError(
               400,
               'Failed to complete assignment - status may have changed',
@@ -1010,13 +1071,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             `INSERT INTO task_completions (household_id, task_assignment_id, child_id, completed_at, points_earned, completed_via)
              VALUES ($1, $2, $3, $4, $5, 'app')
              RETURNING id, points_earned, completed_at`,
-            [
-              assignment.household_id,
-              assignmentId,
-              completedAssignment.child_id,
-              completedAt,
-              pointsEarned,
-            ],
+            [assignment.household_id, assignmentId, doerChildId, completedAt, pointsEarned],
           );
 
           const completion = completionResult.rows[0];
@@ -1058,6 +1113,9 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             error: 'Validation failed',
             details: error.issues.map((e) => ({ path: e.path.join('.'), message: e.message })),
           });
+        }
+        if (error instanceof AlreadyDoneError) {
+          return reply.code(409).send(error.body);
         }
         if (error instanceof TransactionValidationError) {
           return reply.code(error.statusCode).send({

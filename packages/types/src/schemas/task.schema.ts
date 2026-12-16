@@ -64,6 +64,16 @@ export const TaskRuleConfigSchema = z
       .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
       .optional(),
 
+    // «Alle kan ta den» (ST-3957): anyone in assignedChildren may do the open turn.
+    // Only for chores that go round (weekly_rotation, next_in_line, repeating/monthly with
+    // several children). Missing means off.
+    anyoneCanTake: z.boolean().optional(),
+
+    // «Alle kan ta den»: when each child entered the +N/-N count (ISO time). Set by the server
+    // when a child is added while the switch is on; a child without one counts from
+    // tasks.takeCountSince.
+    takeJoinedAt: z.record(z.string().uuid(), z.string().datetime()).optional(),
+
     // For single tasks: optional deadline
     deadline: z.string().datetime().optional(),
   })
