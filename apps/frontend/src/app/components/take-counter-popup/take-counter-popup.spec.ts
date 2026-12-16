@@ -36,12 +36,10 @@ describe('TakeCounterPopup', () => {
   beforeEach(() => {
     service = {
       counters: vi.fn().mockResolvedValue(COUNTERS),
-      reset: vi
-        .fn()
-        .mockResolvedValue({
-          ...COUNTERS,
-          rows: COUNTERS.rows.map((r) => ({ ...r, done: 0, counter: 0 })),
-        }),
+      reset: vi.fn().mockResolvedValue({
+        ...COUNTERS,
+        rows: COUNTERS.rows.map((r) => ({ ...r, done: 0, counter: 0 })),
+      }),
     };
     TestBed.configureTestingModule({
       imports: [TakeCounterPopup],

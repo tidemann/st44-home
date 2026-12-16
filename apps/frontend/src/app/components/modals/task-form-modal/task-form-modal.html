@@ -283,7 +283,7 @@
         @if (showTakeSwitch()) {
           <app-take-switch
             [on]="!!form.controls.anyoneCanTake.value"
-            (onChange)="form.controls.anyoneCanTake.setValue($event)"
+            (toggled)="form.controls.anyoneCanTake.setValue($event)"
           />
         }
       </ng-template>

@@ -167,6 +167,8 @@ describe('Alle kan ta den (ST-3957)', () => {
     assert.strictEqual(theirs.turnChildName, 'Emma');
     assert.strictEqual(theirs.doneByName, 'Jonas');
     assert.strictEqual(theirs.takeCounter, 0);
+    // «Hvem ligger foran?» on Hjem loads the chore's counters by its id
+    assert.strictEqual(theirs.taskId, taskId);
 
     const emma = await app.inject({
       method: 'GET',

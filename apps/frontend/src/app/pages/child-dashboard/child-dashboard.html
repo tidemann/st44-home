@@ -180,6 +180,7 @@
               [title]="task.taskName"
               [meta]="takenMeta(task)"
               [counter]="task.takeCounter ?? null"
+              (counterOpen)="counterFor.set(task)"
               [done]="true"
             />
           }
@@ -188,6 +189,7 @@
               [title]="task.taskName"
               [meta]="openMeta(task)"
               [counter]="task.takeCounter ?? null"
+              (counterOpen)="counterFor.set(task)"
               [note]="subtaskNote(task)"
             >
               @if (!hasSubtasks(task)) {
@@ -338,4 +340,13 @@
   (pick)="switchHousehold($event)"
   (manage)="manageHouseholds()"
   (closed)="householdSheetOpen.set(false)"
+/>
+
+<!-- «Alle kan ta den» (ST-3957): the counter pill opens «Hvem ligger foran?»; no reset for children -->
+<app-take-counter-popup
+  [householdId]="activeHouseholdId() ?? ''"
+  [taskId]="counterFor()?.taskId ?? null"
+  [taskName]="counterFor()?.taskName ?? ''"
+  [turnName]="counterTurnName()"
+  (closed)="counterFor.set(null)"
 />

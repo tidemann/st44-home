@@ -142,6 +142,7 @@
               <app-chore-row
                 [title]="a.title"
                 [counter]="a.takeCounter ?? null"
+                (counterOpen)="counterFor.set(a)"
                 [meta]="overdueMeta(a)"
                 [note]="subtaskNote(a)"
                 [overdue]="true"
@@ -179,6 +180,7 @@
               <app-chore-row
                 [title]="a.title"
                 [counter]="a.takeCounter ?? null"
+                (counterOpen)="counterFor.set(a)"
                 [meta]="waitingMeta(a)"
                 [note]="subtaskNote(a)"
                 [points]="points(a.points)"
@@ -213,6 +215,7 @@
               <app-chore-row
                 [title]="a.title"
                 [counter]="a.takeCounter ?? null"
+                (counterOpen)="counterFor.set(a)"
                 [meta]="openMeta(a)"
                 [note]="subtaskNote(a)"
                 [points]="canReassign() ? '' : points(a.points)"
@@ -259,6 +262,7 @@
               <app-chore-row
                 [title]="a.title"
                 [counter]="a.takeCounter ?? null"
+                (counterOpen)="counterFor.set(a)"
                 [meta]="doneMeta(a)"
                 [done]="true"
                 [points]="points(earned(a))"
@@ -473,6 +477,16 @@
     (turnChanged)="onTurnChanged($event)"
   />
 
+  <!-- «Alle kan ta den» (ST-3957): the counter pill opens «Hvem ligger foran?»; parents may reset -->
+  <app-take-counter-popup
+    [householdId]="householdId()"
+    [taskId]="counterFor()?.taskId ?? null"
+    [taskName]="counterFor()?.title ?? ''"
+    [turnName]="counterFor()?.childName ?? null"
+    [canReset]="true"
+    (closed)="counterFor.set(null)"
+    (counterReset)="loadTasks(true)"
+  />
   <app-subtask-review-modal
     [chore]="reviewing()"
     [busy]="completingId() !== null"

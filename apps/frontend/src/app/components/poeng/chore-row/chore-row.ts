@@ -102,6 +102,9 @@ export class ChoreRow {
    */
   counter = input<number | null>(null);
 
+  /** Tapped the counter pill: the page opens «Hvem ligger foran?» */
+  counterOpen = output<void>();
+
   /** Ticked the box */
   check = output<void>();
 

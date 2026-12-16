@@ -208,6 +208,29 @@ button.cb:disabled {
   cursor: pointer;
 }
 
+/* «Alle kan ta den» (ST-3957): the title button covers the whole text column; the pill sits above */
+.rowtext-open {
+  position: relative;
+  align-self: stretch;
+  justify-content: center;
+}
+
+.rowtext-stretch {
+  position: static;
+  display: block;
+  min-width: 0;
+}
+
+.rowtext-stretch::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.rowtext-open .pill-btn {
+  z-index: 1;
+}
+
 .rowtext-btn:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
@@ -250,6 +273,30 @@ button.cb:disabled {
   gap: 8px;
   white-space: normal;
   overflow: visible;
+}
+
+/* The pill is the button; the hit area grows to 44 px without moving the line */
+.pill-btn {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pill-btn::before {
+  content: '';
+  position: absolute;
+  inset: -12px -6px;
+}
+
+.pill-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: 999px;
 }
 
 .rm.with-pill .rm-text {

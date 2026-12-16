@@ -43,6 +43,8 @@ export interface BulkDeleteResult {
  */
 export interface MyTaskAssignment {
   id: string;
+  /** The chore (ST-3957): «Hvem ligger foran?» loads its counters */
+  taskId?: string;
   taskName: string;
   taskDescription: string | null;
   points: number;

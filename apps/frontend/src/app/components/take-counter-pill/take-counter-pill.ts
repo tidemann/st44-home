@@ -3,7 +3,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 @Component({
   selector: 'app-take-counter-pill',
-  template: '<span class="take-pill" [class.ahead]="count() > 0" [class.behind]="count() < 0" [attr.aria-label]="label()" role="img">{{ text() }}</span>',
+  template:
+    '<span class="take-pill" [class.ahead]="count() > 0" [class.behind]="count() < 0" [attr.aria-label]="label()" role="img">{{ text() }}</span>',
   styleUrl: './take-counter-pill.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

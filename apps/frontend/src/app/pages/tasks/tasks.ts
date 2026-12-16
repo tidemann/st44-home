@@ -27,6 +27,7 @@ import { ChoreRow } from '../../components/poeng/chore-row/chore-row';
 import { GroupLabel } from '../../components/poeng/group-label/group-label';
 import { EmptyGroup } from '../../components/poeng/empty-group/empty-group';
 import { TurnPopup, type TurnPopupView } from '../../components/turn-popup/turn-popup';
+import { TakeCounterPopup } from '../../components/take-counter-popup/take-counter-popup';
 import { TurnService, nextInTurn, turnChild } from '../../services/turn.service';
 import { HouseholdStore } from '../../stores/household.store';
 import { capitalize, clockTime, dayWord, doneWhen } from '../../utils/poeng-format';
@@ -84,6 +85,7 @@ const COUNT_WORDS = [
     GroupLabel,
     EmptyGroup,
     TurnPopup,
+    TakeCounterPopup,
     SubtaskReviewModal,
   ],
   templateUrl: './tasks.html',
@@ -154,6 +156,8 @@ export class Tasks implements OnInit {
       : this.turns();
   });
   /** The open «Etter tur» popup: history, «Flytt turen» or «Skannekode» */
+  /** «Alle kan ta den» (ST-3957): the row whose counter pill was tapped */
+  protected readonly counterFor = signal<Assignment | null>(null);
   protected readonly turnPopup = signal<TaskTurn | null>(null);
   protected readonly turnView = signal<TurnPopupView>('history');
   protected readonly householdName = computed(

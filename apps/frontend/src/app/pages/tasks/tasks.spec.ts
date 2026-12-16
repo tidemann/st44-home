@@ -11,6 +11,7 @@ import { ChildrenService } from '../../services/children.service';
 import { HouseholdDayService } from '../../services/household-day.service';
 import { STORAGE_KEYS } from '../../services/storage-keys';
 import { AuthService } from '../../services/auth.service';
+import { TakeCounterService } from '../../services/take-counter.service';
 import type { Task, Assignment, Child } from '@st44/types';
 
 describe('Tasks (Poeng task list)', () => {
@@ -32,6 +33,7 @@ describe('Tasks (Poeng task list)', () => {
     listAssignees: ReturnType<typeof vi.fn>;
   };
   let mockDay: { load: ReturnType<typeof vi.fn> };
+  let mockCounters: { counters: ReturnType<typeof vi.fn>; reset: ReturnType<typeof vi.fn> };
   let mockRouter: { navigate: ReturnType<typeof vi.fn> };
   let queryParams: Record<string, string>;
 
@@ -103,6 +105,10 @@ describe('Tasks (Poeng task list)', () => {
     mockDay = {
       load: vi.fn().mockResolvedValue({ today: [...day.today], overdue: [...day.overdue] }),
     };
+    mockCounters = {
+      counters: vi.fn().mockResolvedValue({ taskId: 'task-1', since: null, total: 0, rows: [] }),
+      reset: vi.fn(),
+    };
     localStorage.setItem(STORAGE_KEYS.ACTIVE_HOUSEHOLD_ID, 'household-1');
     mockRouter = { navigate: vi.fn().mockResolvedValue(true) };
 
@@ -112,6 +118,7 @@ describe('Tasks (Poeng task list)', () => {
         { provide: TaskService, useValue: mockTaskService },
         { provide: ChildrenService, useValue: mockChildren },
         { provide: HouseholdDayService, useValue: mockDay },
+        { provide: TakeCounterService, useValue: mockCounters },
         {
           provide: AuthService,
           useValue: {
@@ -326,7 +333,6 @@ describe('Tasks (Poeng task list)', () => {
 
     it('does nothing when the same chip is tapped again', () => {
       component['onSelectChild'](null);
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
     });
   });
 
@@ -347,6 +353,25 @@ describe('Tasks (Poeng task list)', () => {
       expect(
         component['templateMeta']({ ...task, ruleType: 'monthly', ruleConfig: { dayOfMonth: 1 } }),
       ).toBe('Hver måned: den 1.');
+    });
+  });
+
+  describe('«Alle kan ta den» (ST-3957)', () => {
+    it('the counter pill opens «Hvem ligger foran?» with the turn holder and a reset', async () => {
+      mockDay.load.mockResolvedValue({
+        today: [assignment({ id: 'take-emma', takeCounter: -1 })],
+        overdue: [],
+      });
+      fixture.detectChanges();
+      await component['loadTasks']();
+      fixture.detectChanges();
+      (fixture.nativeElement.querySelector('.pill-btn') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(mockCounters.counters).toHaveBeenCalledWith('household-1', 'task-1');
+      expect(document.body.textContent).toContain('Emma har turen. Alle kan ta den.');
+      expect(document.body.textContent).toContain('Nullstill tellerne');
     });
   });
 

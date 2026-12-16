@@ -10,10 +10,10 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 })
 export class TakeSwitch {
   readonly on = input(false);
-  readonly onChange = output<boolean>();
+  readonly toggled = output<boolean>();
 
   protected toggle(): void {
-    this.onChange.emit(!this.on());
+    this.toggled.emit(!this.on());
   }
 
   protected readonly line = computed(() =>

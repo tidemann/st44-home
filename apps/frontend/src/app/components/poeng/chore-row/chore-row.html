@@ -78,7 +78,16 @@
       <span class="cb" aria-hidden="true"></span>
     }
 
-    @if (openable()) {
+    @if (openable() && counter() !== null && meta() && !turn()) {
+      <!-- The counter pill is its own button, so the title button stretches over the text
+           behind it instead of holding it (no button in a button) -->
+      <span class="rowtext rowtext-open">
+        <button type="button" class="rowtext-btn rowtext-stretch" (click)="open.emit()">
+          <span class="rt">{{ title() }}</span>
+        </button>
+        <ng-container *ngTemplateOutlet="metaLine" />
+      </span>
+    } @else if (openable()) {
       <button type="button" class="rowtext rowtext-btn" (click)="open.emit()">
         <span class="rt">{{ title() }}</span>
         @if (meta() && !turn()) {
@@ -147,7 +156,16 @@
   @if (counter() !== null) {
     <!-- «Alle kan ta den» (ST-3957): the pill first, the words wrap beside it -->
     <span class="rm with-pill" [class.rust]="overdue()">
-      <app-take-counter-pill [count]="counter()!" />
+      <!-- The pill opens «Hvem ligger foran?» with everyone's count -->
+      <button
+        type="button"
+        class="pill-btn"
+        i18n-aria-label="@@takeCounter.openLabel"
+        aria-label="Hvem ligger foran?"
+        (click)="$event.stopPropagation(); counterOpen.emit()"
+      >
+        <app-take-counter-pill [count]="counter()!" />
+      </button>
       <span class="rm-text">{{ meta() }}</span>
     </span>
   } @else {

@@ -1,9 +1,28 @@
-:host { display: inline-flex; flex: none; }
-.take-pill {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 32px; height: 22px; padding: 0 8px; box-sizing: border-box;
-  border-radius: 999px; background: var(--track); color: var(--ink);
-  font-size: 13px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
+:host {
+  display: inline-flex;
+  flex: none;
 }
-.take-pill.ahead { background: var(--done); color: #fff; }
-.take-pill.behind { background: var(--overdue); color: #fff; }
+.take-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 22px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--track);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.take-pill.ahead {
+  background: var(--done);
+  color: #fff;
+}
+.take-pill.behind {
+  background: var(--overdue);
+  color: #fff;
+}

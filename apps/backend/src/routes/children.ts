@@ -572,6 +572,8 @@ async function getMyTasks(
       const doneByOther = row.status === 'completed' && row.done_by !== childId;
       return {
         id: row.id,
+        // ST-3957: the chore, so «Hvem ligger foran?» can load everyone's counter
+        taskId: row.task_id,
         taskName: row.task_name,
         taskDescription: row.task_description,
         points: row.points,
@@ -665,6 +667,7 @@ export default async function childrenRoutes(server: FastifyInstance) {
   // Schema for child's task assignment response
   const ChildTaskAssignmentSchema = z.object({
     id: z.string().uuid(),
+    taskId: z.string().uuid(),
     taskName: z.string(),
     taskDescription: z.string().nullable(),
     points: z.number(),

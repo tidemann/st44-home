@@ -24,6 +24,7 @@ import { DailyPointsChart } from '../../components/daily-points-chart/daily-poin
 import { NotificationSettings } from '../../components/notification-settings/notification-settings';
 import { PageComponent } from '../../components/page/page';
 import { ChoreRow } from '../../components/poeng/chore-row/chore-row';
+import { TakeCounterPopup } from '../../components/take-counter-popup/take-counter-popup';
 import { GroupLabel } from '../../components/poeng/group-label/group-label';
 import { PointsMeter } from '../../components/poeng/points-meter/points-meter';
 import {
@@ -75,6 +76,7 @@ interface TickState {
     PageComponent,
     LoadingRows,
     ChoreRow,
+    TakeCounterPopup,
     GroupLabel,
     PointsMeter,
     TickMoment,
@@ -132,6 +134,15 @@ export class ChildDashboardComponent implements OnInit {
    */
   protected readonly households = this.householdStore.households;
   protected readonly activeHouseholdId = this.householdStore.activeHouseholdId;
+
+  /** «Alle kan ta den» (ST-3957): the row whose counter pill was tapped */
+  protected readonly counterFor = signal<MyTaskAssignment | null>(null);
+  /** Whose turn it is: someone else's on a turn the child may take, else the child's own */
+  protected readonly counterTurnName = computed(() => {
+    const task = this.counterFor();
+    if (!task) return null;
+    return task.takeOpen ? (task.turnChildName ?? null) : this.childName() || null;
+  });
   protected readonly multiHousehold = computed(() => this.households().length > 1);
   protected readonly subline = computed(() => {
     const active = this.householdStore.activeHousehold();

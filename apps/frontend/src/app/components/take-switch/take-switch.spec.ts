@@ -35,7 +35,7 @@ describe('TakeSwitch', () => {
   it('a click asks for the other value', () => {
     const { fixture, button } = render(false);
     let got: boolean | undefined;
-    fixture.componentInstance.onChange.subscribe((v) => (got = v));
+    fixture.componentInstance.toggled.subscribe((v) => (got = v));
     button.click();
     expect(got).toBe(true);
   });
