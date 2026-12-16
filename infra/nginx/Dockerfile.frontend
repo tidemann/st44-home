@@ -1,7 +1,7 @@
 # -----------------------------------------------------------
 #  Build Stage
 # -----------------------------------------------------------
-FROM node:24-alpine AS build
+FROM public.ecr.aws/docker/library/node:24-alpine AS build
 WORKDIR /app
 
 # Build argument for Google OAuth Client ID
@@ -49,7 +49,7 @@ RUN npm run build --workspace=apps/frontend --omit=dev
 # -----------------------------------------------------------
 #  Runtime Stage (Nginx)
 # -----------------------------------------------------------
-FROM nginx:stable-alpine
+FROM public.ecr.aws/docker/library/nginx:stable-alpine
 WORKDIR /usr/share/nginx/html
 
 # Remove default nginx content
