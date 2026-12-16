@@ -1064,8 +1064,8 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
             }
             pointsEarned = summary.earned;
           }
-          // ST-3442: a parent's own chore (adult profile) earns no points
-          if (assignment.child_is_adult === true) {
+          // ST-3442: a parent's own chore (adult profile) earns no points; a child who took the turn does (ST-3971)
+          if (assignment.child_is_adult === true && doerChildId === assignment.child_id) {
             pointsEarned = 0;
           }
 

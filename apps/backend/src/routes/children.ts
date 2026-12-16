@@ -565,7 +565,7 @@ async function getMyTasks(
           .map((row) => row.task_id),
       ),
     ];
-    const takeCounters = await loadTakeCounters(pool, child.household_id, takeTaskIds);
+    const takeCounters = await loadTakeCounters(db, child.household_id, takeTaskIds);
 
     const tasks = rows.map((row) => {
       const counters = takeCounters.get(row.task_id);

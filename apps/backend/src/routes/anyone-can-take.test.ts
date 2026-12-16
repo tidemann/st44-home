@@ -375,6 +375,31 @@ describe('Alle kan ta den (ST-3957)', () => {
     assert.strictEqual(jonasAfter.completed, jonasBefore.completed + 10);
   });
 
+  test("a child who takes an adult's turn gets the points (ST-3971)", async () => {
+    const adultId = (
+      await pool.query(
+        `INSERT INTO children (household_id, name, birth_year, is_adult)
+         VALUES ($1, 'Mamma', 1985, TRUE) RETURNING id`,
+        [householdId],
+      )
+    ).rows[0].id;
+    const taskId = await insertTask(
+      'Handle mat',
+      [adultId, child.Jonas],
+      new Date(Date.now() - 60_000).toISOString(),
+    );
+    const assignmentId = await insertTurn(taskId, adultId);
+    const done = await complete(assignmentId, 'Jonas');
+    assert.strictEqual(done.statusCode, 200, done.body);
+    const earned = (
+      await pool.query(
+        'SELECT child_id, points_earned FROM task_completions WHERE task_assignment_id = $1',
+        [assignmentId],
+      )
+    ).rows;
+    assert.deepStrictEqual(earned, [{ child_id: child.Jonas, points_earned: 10 }]);
+  });
+
   test('someone outside the household is not told who took the turn', async () => {
     const taskId = await insertTask(
       'Rydde gangen',
