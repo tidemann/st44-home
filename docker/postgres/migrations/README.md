@@ -59,11 +59,13 @@ COMMIT;
 ### Creating a New Migration
 
 1. **Find next version number**:
+
    ```bash
    ls -1 docker/postgres/migrations/*.sql | tail -1
    ```
 
 2. **Create migration file**:
+
    ```
    docker/postgres/migrations/NNN_description.sql
    ```
@@ -77,6 +79,7 @@ COMMIT;
 ### Running Migrations
 
 #### Local Development (Database Already Exists)
+
 ```bash
 # Run specific migration
 docker exec -i st44-db psql -U postgres -d st44 < docker/postgres/migrations/NNN_name.sql
@@ -89,10 +92,13 @@ done
 ```
 
 #### Fresh Database (Docker Compose)
+
 Migrations run automatically via init.sql's migration loader.
 
 #### Production Deployment
+
 Migrations must run as part of deployment process (CI/CD):
+
 ```bash
 # Example deployment script
 for file in docker/postgres/migrations/*.sql; do
@@ -170,7 +176,7 @@ COMMIT;
 BEGIN;
 
 -- Add column with default
-ALTER TABLE users 
+ALTER TABLE users
 ADD COLUMN IF NOT EXISTS timezone VARCHAR(50) DEFAULT 'UTC';
 
 -- Record migration
@@ -212,11 +218,11 @@ COMMIT;
 BEGIN;
 
 -- Drop old constraint
-ALTER TABLE tasks 
+ALTER TABLE tasks
 DROP CONSTRAINT IF EXISTS check_status;
 
 -- Add new constraint with additional value
-ALTER TABLE tasks 
+ALTER TABLE tasks
 ADD CONSTRAINT check_status
 CHECK (status IN ('pending', 'in_progress', 'completed', 'cancelled', 'archived'));
 
@@ -239,12 +245,12 @@ COMMIT;
 BEGIN;
 
 -- Add deleted_at column
-ALTER TABLE tasks 
+ALTER TABLE tasks
 ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP WITH TIME ZONE;
 
 -- Create index for non-deleted items
-CREATE INDEX IF NOT EXISTS idx_tasks_not_deleted 
-ON tasks(deleted_at) 
+CREATE INDEX IF NOT EXISTS idx_tasks_not_deleted
+ON tasks(deleted_at)
 WHERE deleted_at IS NULL;
 
 -- Record migration
@@ -258,16 +264,21 @@ COMMIT;
 ## Troubleshooting
 
 ### Migration Already Applied
+
 If you see `duplicate key value violates unique constraint "schema_migrations_pkey"`, the migration has already been applied. This is safe to ignore.
 
 ### Migration Failed Mid-Transaction
+
 PostgreSQL automatically rolls back failed transactions. Check the error, fix the migration (create a new one), and apply the corrected version.
 
 ### Out of Order Migrations
+
 Never run migrations out of order. Always apply in sequential order from lowest to highest version number.
 
 ### Production Emergency
+
 If you need to make an emergency database change in production:
+
 1. Make the change manually
 2. Immediately create a migration file matching what you did
 3. Commit the migration to version control
@@ -276,6 +287,7 @@ If you need to make an emergency database change in production:
 ## Best Practices
 
 1. **Test migrations locally first**
+
    ```bash
    # Test on fresh database
    docker compose down -v
@@ -365,6 +377,7 @@ COMMIT;
 ### Running Rollback Scripts
 
 #### PowerShell (Windows)
+
 ```powershell
 # Rollback single migration
 Get-Content docker/postgres/migrations/rollback/018_down.sql | docker exec -i st44-db psql -U postgres -d st44
@@ -375,6 +388,7 @@ Get-Content docker/postgres/migrations/rollback/017_down.sql | docker exec -i st
 ```
 
 #### Bash (Linux/Mac)
+
 ```bash
 # Rollback single migration
 docker exec -i st44-db psql -U postgres -d st44 < docker/postgres/migrations/rollback/018_down.sql
@@ -428,12 +442,14 @@ docker exec -it st44-db psql -U postgres -d st44 -c "SELECT version FROM schema_
 ### When to Use Rollbacks
 
 **Good reasons**:
+
 - Experimenting with schema changes locally
 - Testing migration scripts
 - Resetting development database
 - Trying out different approaches
 
 **Bad reasons**:
+
 - Fixing production schema errors (create forward migration instead)
 - Removing old tables with user data (archive instead)
 - Undoing deployed migrations (extremely dangerous)
@@ -441,6 +457,7 @@ docker exec -it st44-db psql -U postgres -d st44 -c "SELECT version FROM schema_
 ### Production Considerations
 
 In production, **forward-only migrations** are preferred:
+
 - Don't rollback - create a new migration to fix issues
 - Preserve data whenever possible
 - Test migrations thoroughly before deployment
@@ -449,6 +466,7 @@ In production, **forward-only migrations** are preferred:
 ## Verification
 
 Before marking a database task complete:
+
 - [ ] Migration file created with correct version number
 - [ ] Migration follows template structure
 - [ ] Migration tested locally

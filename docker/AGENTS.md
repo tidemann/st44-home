@@ -25,6 +25,7 @@ COPY init.sql /docker-entrypoint-initdb.d/
 ```
 
 **Initialization**:
+
 - Scripts in `/docker-entrypoint-initdb.d/` run automatically
 - Only executes if database doesn't exist (volume is empty)
 - Runs in alphabetical order (useful for multiple scripts)
@@ -36,6 +37,7 @@ Defines initial database structure. This file runs once when the database is fir
 **Purpose**: Provides "current state" schema for fresh installations.
 
 **Current Schema**:
+
 - `schema_migrations` table (tracks applied migrations)
 - `users` table (authentication with email/password and OAuth)
 - `items` table (example table)
@@ -48,17 +50,20 @@ Defines initial database structure. This file runs once when the database is fir
 **Purpose**: Track and apply schema changes to existing databases.
 
 **Key Files**:
+
 - `README.md` - Comprehensive migration documentation
 - `TEMPLATE.sql` - Template for creating new migrations
 - `NNN_*.sql` - Numbered migration files (000, 001, 002, etc.)
 
 **Why Migrations Matter**:
+
 - **Deployment Safety**: Changes are version-controlled
 - **Repeatability**: Same changes apply everywhere
 - **Auditability**: Track what changed and when
 - **No Data Loss**: Existing data preserved during changes
 
 **Migration Rules**:
+
 1. **EVERY schema change requires a migration file**
 2. Migrations are IMMUTABLE (never edit after creation)
 3. Sequential numbering required (001, 002, 003...)
@@ -70,21 +75,25 @@ Defines initial database structure. This file runs once when the database is fir
 ### Schema Management
 
 **Two-File System**:
+
 1. **init.sql**: Current schema for fresh installations
 2. **migrations/**: Individual changes for existing databases
 
 **When creating new tables:**
+
 - Create migration file in `migrations/`
 - Also add to `init.sql` (for fresh installs)
 - Test both paths (fresh DB and migration)
 
 **For Fresh Database**:
+
 ```bash
 docker compose down -v  # Remove volume
 docker compose up -d db  # Recreate with init.sql
 ```
 
 **For Existing Database** (Production/Development):
+
 ```bash
 # Apply specific migration
 docker exec -i st44-db psql -U postgres -d st44 < docker/postgres/migrations/NNN_name.sql
@@ -104,6 +113,7 @@ docker exec -it st44-db psql -U postgres -d st44 -c "SELECT * FROM schema_migrat
 ### Current Tables
 
 #### `items`
+
 Example table demonstrating basic CRUD structure.
 
 ```sql
@@ -117,6 +127,7 @@ CREATE TABLE IF NOT EXISTS items (
 ```
 
 **Columns**:
+
 - `id`: Auto-incrementing primary key
 - `title`: Required string (max 255 chars)
 - `description`: Optional text
@@ -130,6 +141,7 @@ CREATE TABLE IF NOT EXISTS items (
 **IMPORTANT**: This requires TWO changes: migration + init.sql update
 
 **1. Create Migration File**:
+
 ```sql
 -- docker/postgres/migrations/001_add_users_table.sql
 -- Migration: 001_add_users_table
@@ -160,11 +172,13 @@ COMMIT;
 Add the same table definition to `init.sql` (without migration tracking)
 
 **3. Apply Migration to Existing Database**:
+
 ```bash
 docker exec -i st44-db psql -U postgres -d st44 < docker/postgres/migrations/001_add_users_table.sql
 ```
 
 **4. Verify**:
+
 ```bash
 # Check table exists
 docker exec -it st44-db psql -U postgres -d st44 -c "\d users"
@@ -176,31 +190,38 @@ docker exec -it st44-db psql -U postgres -d st44 -c "SELECT * FROM schema_migrat
 ### Database Conventions
 
 **Table Naming**:
+
 - Plural, lowercase, snake_case: `users`, `order_items`
 
 **Column Naming**:
+
 - Lowercase, snake_case: `first_name`, `created_at`
 
 **Primary Keys**:
+
 - Name: `id`
 - Type: `SERIAL` (auto-increment integer)
 
 **Timestamps**:
+
 - `created_at`: Auto-set on insert
 - `updated_at`: Update manually or via trigger
 
 **Foreign Keys**:
+
 ```sql
-CONSTRAINT fk_user_id 
-FOREIGN KEY (user_id) 
-REFERENCES users(id) 
+CONSTRAINT fk_user_id
+FOREIGN KEY (user_id)
+REFERENCES users(id)
 ON DELETE CASCADE
 ```
 
 **Indexes**:
+
 - Add for frequently queried columns
 - Add for foreign keys
 - Add for unique constraints
+
 ```sql
 CREATE INDEX idx_tablename_columnname ON tablename(columnname);
 ```
@@ -208,36 +229,43 @@ CREATE INDEX idx_tablename_columnname ON tablename(columnname);
 ## Common Database Operations
 
 ### View Current Schema
+
 ```bash
 docker exec -it st44-db psql -U postgres st44 -c "\dt"
 ```
 
 ### Describe Table
+
 ```bash
 docker exec -it st44-db psql -U postgres st44 -c "\d items"
 ```
 
 ### Execute Query
+
 ```bash
 docker exec -it st44-db psql -U postgres st44 -c "SELECT * FROM items;"
 ```
 
 ### Interactive psql
+
 ```bash
 docker exec -it st44-db psql -U postgres st44
 ```
 
 ### Backup Database
+
 ```bash
 docker exec st44-db pg_dump -U postgres st44 > backup_$(date +%Y%m%d_%H%M%S).sql
 ```
 
 ### Restore Database
+
 ```bash
 docker exec -i st44-db psql -U postgres st44 < backup.sql
 ```
 
 ### Run SQL File
+
 ```bash
 docker exec -i st44-db psql -U postgres st44 < migration.sql
 ```
@@ -247,12 +275,14 @@ docker exec -i st44-db psql -U postgres st44 < migration.sql
 **Current State**: File-based migrations with manual application
 
 **How It Works**:
+
 1. Each schema change gets a numbered migration file
 2. Migrations run via psql command
 3. `schema_migrations` table tracks what's applied
 4. Idempotent migrations safe to re-run
 
 **Running Migrations**:
+
 ```bash
 # Local development
 for file in docker/postgres/migrations/*.sql; do
@@ -266,12 +296,14 @@ done
 ```
 
 **Future Enhancements** (if needed):
+
 - Automated migration runner in CI/CD
 - Migration rollback support
 - Migration status dashboard
 - Dry-run testing
 
 **Current approach is sufficient for:**
+
 - Small to medium projects
 - Predictable deployment schedules
 - Version-controlled schema changes
@@ -279,6 +311,7 @@ done
 ## Database Best Practices
 
 ### Schema Design
+
 - [ ] Normalize data (avoid duplication)
 - [ ] Use appropriate data types
 - [ ] Add NOT NULL where appropriate
@@ -287,14 +320,16 @@ done
 - [ ] Use TIMESTAMP WITH TIME ZONE for dates
 
 ### Performance
+
 - [ ] Index frequently queried columns
 - [ ] Index foreign keys
 - [ ] Use EXPLAIN ANALYZE to test queries
-- [ ] Avoid SELECT * (specify columns)
+- [ ] Avoid SELECT \* (specify columns)
 - [ ] Use connection pooling (already configured in backend)
 - [ ] Regular VACUUM and ANALYZE
 
 ### Security
+
 - [ ] Use parameterized queries (never concatenate SQL)
 - [ ] Principle of least privilege (user permissions)
 - [ ] Change default passwords
@@ -303,6 +338,7 @@ done
 - [ ] Encrypt sensitive data
 
 ### Data Integrity
+
 - [ ] Foreign key constraints
 - [ ] Unique constraints where needed
 - [ ] Check constraints for validation
@@ -312,6 +348,7 @@ done
 ## Example Schemas
 
 ### Users Table
+
 ```sql
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,
@@ -327,6 +364,7 @@ CREATE INDEX idx_users_email ON users(email);
 ```
 
 ### Posts with Foreign Key
+
 ```sql
 CREATE TABLE IF NOT EXISTS posts (
     id SERIAL PRIMARY KEY,
@@ -336,9 +374,9 @@ CREATE TABLE IF NOT EXISTS posts (
     published BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT fk_user_id 
-        FOREIGN KEY (user_id) 
-        REFERENCES users(id) 
+    CONSTRAINT fk_user_id
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
         ON DELETE CASCADE
 );
 
@@ -347,6 +385,7 @@ CREATE INDEX idx_posts_published ON posts(published);
 ```
 
 ### Many-to-Many with Junction Table
+
 ```sql
 CREATE TABLE IF NOT EXISTS tags (
     id SERIAL PRIMARY KEY,
@@ -357,13 +396,13 @@ CREATE TABLE IF NOT EXISTS post_tags (
     post_id INTEGER NOT NULL,
     tag_id INTEGER NOT NULL,
     PRIMARY KEY (post_id, tag_id),
-    CONSTRAINT fk_post_id 
-        FOREIGN KEY (post_id) 
-        REFERENCES posts(id) 
+    CONSTRAINT fk_post_id
+        FOREIGN KEY (post_id)
+        REFERENCES posts(id)
         ON DELETE CASCADE,
-    CONSTRAINT fk_tag_id 
-        FOREIGN KEY (tag_id) 
-        REFERENCES tags(id) 
+    CONSTRAINT fk_tag_id
+        FOREIGN KEY (tag_id)
+        REFERENCES tags(id)
         ON DELETE CASCADE
 );
 ```
@@ -371,27 +410,34 @@ CREATE TABLE IF NOT EXISTS post_tags (
 ## Troubleshooting
 
 ### Database Won't Start
+
 **Check logs**:
+
 ```bash
 docker compose logs db
 ```
 
 **Common Issues**:
+
 - Volume corruption: `docker compose down -v && docker compose up -d db`
 - Port conflict: Change port in `docker-compose.yml`
 - Permission issues: Check volume ownership
 
 ### Init Script Didn't Run
+
 **Cause**: Database already exists (volume persists)
 
 **Solution**: Remove volume and recreate:
+
 ```bash
 docker compose down -v
 docker compose up -d db
 ```
 
 ### Connection Refused from Backend
+
 **Check**:
+
 1. Database is running: `docker compose ps db`
 2. Database is healthy: `docker exec st44-db pg_isready -U postgres`
 3. Backend can reach database: `docker exec st44-backend ping db`

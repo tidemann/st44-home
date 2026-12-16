@@ -36,3 +36,38 @@ export function mayTakeTurn(
   const rotation = takeRotation(ruleType, ruleConfig);
   return rotation.includes(childId) && rotation.includes(assignedChildId);
 }
+
+interface TakeCountConfig {
+  anyoneCanTake?: boolean;
+  assignedChildren?: string[];
+  takeJoinedAt?: Record<string, string>;
+}
+
+/**
+ * The count's bookkeeping on a saved chore (ST-3957). The server owns takeJoinedAt: a child
+ * added while the switch stays on enters the count now (starts at 0); a child taken out leaves
+ * it. startCount is true when the switch is turned on, and tasks.take_count_since becomes now.
+ */
+export function withTakeCount<T extends TakeCountConfig>(
+  stored: TakeCountConfig | null | undefined,
+  next: T,
+  now: Date = new Date(),
+): { config: T; startCount: boolean } {
+  const config = { ...next };
+  delete config.takeJoinedAt;
+  if (next.anyoneCanTake !== true) {
+    delete config.anyoneCanTake;
+    return { config, startCount: false };
+  }
+  if (stored?.anyoneCanTake !== true) return { config, startCount: true };
+
+  const before = stored.assignedChildren ?? [];
+  const joinedAt: Record<string, string> = {};
+  for (const childId of next.assignedChildren ?? []) {
+    const known = stored.takeJoinedAt?.[childId];
+    if (known) joinedAt[childId] = known;
+    else if (!before.includes(childId)) joinedAt[childId] = now.toISOString();
+  }
+  if (Object.keys(joinedAt).length > 0) config.takeJoinedAt = joinedAt;
+  return { config, startCount: false };
+}
