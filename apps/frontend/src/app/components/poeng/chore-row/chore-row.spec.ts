@@ -39,6 +39,25 @@ describe('ChoreRow', () => {
     vi.useRealTimers();
   });
 
+  describe('«Alle kan ta den» counter (ST-3957)', () => {
+    it('puts the pill first on the grey line', () => {
+      fixture.componentRef.setInput('meta', 'Emma sin tur – du kan ta den');
+      fixture.componentRef.setInput('counter', 2);
+      fixture.detectChanges();
+      const line = fixture.nativeElement.querySelector('.rm.with-pill') as HTMLElement;
+      expect(line.firstElementChild?.tagName).toBe('APP-TAKE-COUNTER-PILL');
+      expect(line.querySelector('.take-pill')?.textContent).toBe('+2');
+      expect(line.querySelector('.rm-text')?.textContent).toBe('Emma sin tur – du kan ta den');
+    });
+
+    it('draws no pill without a counter', () => {
+      fixture.componentRef.setInput('meta', 'Mathea – I dag');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-take-counter-pill')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.rm')?.textContent).toContain('Mathea – I dag');
+    });
+  });
+
   describe('box (ST-1413)', () => {
     it('shows the empty box by default', () => {
       expect(fixture.nativeElement.querySelector('.cb')).not.toBeNull();

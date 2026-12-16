@@ -11,6 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { TakeCounterPill } from '../../take-counter-pill/take-counter-pill';
 
 /** The Android and iOS long-press threshold (ST-1391) */
 export const LONG_PRESS_MS = 500;
@@ -32,7 +33,7 @@ export const LONG_PRESS_SLOP_PX = 10;
  */
 @Component({
   selector: 'app-chore-row',
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, TakeCounterPill],
   templateUrl: './chore-row.html',
   styleUrl: './chore-row.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -94,6 +95,12 @@ export class ChoreRow {
 
   /** The meta line wraps instead of being cut with «…» («Alle oppgaver», ST-3467) */
   wrapMeta = input<boolean>(false);
+
+  /**
+   * «Alle kan ta den» (ST-3957): the +N / −N pill, first on the grey line; the line wraps
+   * beside it. Null hides it
+   */
+  counter = input<number | null>(null);
 
   /** Ticked the box */
   check = output<void>();

@@ -243,6 +243,19 @@ button.cb:disabled {
 }
 
 /* «Alle oppgaver» (ST-3467): the rhythm and every name show, over two lines if needed */
+/* «Alle kan ta den» (ST-3957): pill, then the words, which wrap beside it */
+.rm.with-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: normal;
+  overflow: visible;
+}
+
+.rm.with-pill .rm-text {
+  min-width: 0;
+}
+
 :host(.wrap-meta) .rm {
   white-space: normal;
   overflow: visible;

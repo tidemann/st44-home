@@ -141,6 +141,7 @@
             @for (a of overdueRows(); track a.id) {
               <app-chore-row
                 [title]="a.title"
+                [counter]="a.takeCounter ?? null"
                 [meta]="overdueMeta(a)"
                 [note]="subtaskNote(a)"
                 [overdue]="true"
@@ -177,6 +178,7 @@
             @for (a of waitingRows(); track a.id) {
               <app-chore-row
                 [title]="a.title"
+                [counter]="a.takeCounter ?? null"
                 [meta]="waitingMeta(a)"
                 [note]="subtaskNote(a)"
                 [points]="points(a.points)"
@@ -210,6 +212,7 @@
             @for (a of openRows(); track a.id) {
               <app-chore-row
                 [title]="a.title"
+                [counter]="a.takeCounter ?? null"
                 [meta]="openMeta(a)"
                 [note]="subtaskNote(a)"
                 [points]="canReassign() ? '' : points(a.points)"
@@ -255,6 +258,7 @@
             @for (a of doneRows(); track a.id) {
               <app-chore-row
                 [title]="a.title"
+                [counter]="a.takeCounter ?? null"
                 [meta]="doneMeta(a)"
                 [done]="true"
                 [points]="points(earned(a))"

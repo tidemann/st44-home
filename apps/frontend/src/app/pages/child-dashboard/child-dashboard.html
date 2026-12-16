@@ -173,10 +173,21 @@
 
         @if (tasks().length > 0) {
           <app-group-label i18n-label="@@childDashboard.today" label="I dag" />
+          <!-- «Alle kan ta den» (ST-3957, sheet 1 on ST-3957): a turn someone else did first
+               becomes the done row, the counter as it stands -->
+          @for (task of takenByOthers(); track task.id) {
+            <app-chore-row
+              [title]="task.taskName"
+              [meta]="takenMeta(task)"
+              [counter]="task.takeCounter ?? null"
+              [done]="true"
+            />
+          }
           @for (task of pendingTasks(); track task.id) {
             <app-chore-row
               [title]="task.taskName"
               [meta]="openMeta(task)"
+              [counter]="task.takeCounter ?? null"
               [note]="subtaskNote(task)"
             >
               @if (!hasSubtasks(task)) {

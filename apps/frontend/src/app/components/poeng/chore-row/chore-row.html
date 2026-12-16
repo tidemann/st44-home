@@ -144,6 +144,18 @@
 <ng-template #action><ng-content select="[row-action]" /></ng-template>
 
 <ng-template #metaLine>
+  @if (counter() !== null) {
+    <!-- «Alle kan ta den» (ST-3957): the pill first, the words wrap beside it -->
+    <span class="rm with-pill" [class.rust]="overdue()">
+      <app-take-counter-pill [count]="counter()!" />
+      <span class="rm-text">{{ meta() }}</span>
+    </span>
+  } @else {
+    <ng-container *ngTemplateOutlet="plainMeta" />
+  }
+</ng-template>
+
+<ng-template #plainMeta>
   <span class="rm" [class.rust]="overdue()">
     @if (metaStrong()) {
       <b class="rmb">{{ metaStrong() }}</b>

@@ -409,7 +409,7 @@ export class Tasks implements OnInit {
   /** "Emma – Gjort 16.10" */
   protected doneMeta(a: Assignment): string {
     const at = a.completedAt ? ` ${doneWhen(a.completedAt)}` : '';
-    return $localize`:@@tasks.doneMeta:${this.who(a)}:who: – Gjort${at}:at:`;
+    return $localize`:@@tasks.doneMeta:${a.doneByName ?? this.who(a)}:who: – Gjort${at}:at:`;
   }
 
   /** «Annenhver uke: lørdag» / "Én gang" for a template row; "Uten barn" when its children are gone */
