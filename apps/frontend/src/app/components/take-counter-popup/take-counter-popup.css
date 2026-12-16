@@ -14,12 +14,9 @@
 
 .tc-now {
   margin: 0;
-  padding: 12px 14px;
-  background: var(--bg);
-  border-radius: var(--r-card);
   font-family: var(--font-text);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 500;
   color: var(--ink);
 }
 
@@ -27,15 +24,21 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--border, #dfdfd9);
+  border: 1px solid var(--border, #dfdfd9);
+  border-radius: var(--r-card);
+  overflow: hidden;
 }
 
 .tc-row {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 0;
+  padding: 10px 14px;
   border-bottom: 1px solid var(--border, #dfdfd9);
+}
+
+.tc-row:last-child {
+  border-bottom: 0;
 }
 
 .tc-init {
@@ -45,7 +48,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--bg);
+  background: var(--yellow);
   font-family: var(--font-text);
   font-size: 14px;
   font-weight: 700;
@@ -95,4 +98,15 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--overdue);
+}
+
+/* Drawing: «Nullstill tellerne» full width above «Lukk» full width, 32 px apart */
+.tc-actions {
+  flex-direction: column;
+  gap: 32px;
+}
+
+.tc-actions > .btn {
+  flex: none;
+  width: 100%;
 }
