@@ -4,7 +4,8 @@
   left: var(--gutter);
   right: var(--gutter);
   bottom: calc(var(--nav-band) + 8px + env(safe-area-inset-bottom, 0px));
-  z-index: 30;
+  /* Above «Slå på varsler?» (1100): the 5 s «Angre» answers the tap just made (ST-4055) */
+  z-index: 1150;
   display: block;
 }
 
