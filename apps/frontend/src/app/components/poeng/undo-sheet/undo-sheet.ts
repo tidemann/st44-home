@@ -36,6 +36,9 @@ export class UndoSheet {
   /** The whole message, e.g. «Fjernet: Rydde rommet» */
   text = input.required<string>();
 
+  /** Changes with each new «Fjern», so the same title starts the 5 s again */
+  key = input<unknown>(undefined);
+
   /** Tapped «Angre» */
   undo = output<void>();
 
@@ -49,6 +52,7 @@ export class UndoSheet {
     // A new message starts the 5 s again
     effect(() => {
       this.text();
+      this.key();
       this.arm();
     });
     inject(DestroyRef).onDestroy(() => this.clear());

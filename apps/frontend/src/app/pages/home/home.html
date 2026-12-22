@@ -215,6 +215,7 @@
         @if (undo(); as u) {
           <app-undo-sheet
             [text]="undoText(u.title)"
+            [key]="u"
             (undo)="onUndoSkip()"
             (gone)="undo.set(null)"
           />

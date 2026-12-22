@@ -58,4 +58,16 @@ describe('UndoSheet', () => {
     vi.advanceTimersByTime(1);
     expect(gone).toBe(1);
   });
+
+  it('a new removal with the same text starts the 5 s again', () => {
+    fixture.componentRef.setInput('key', { id: 'a' });
+    fixture.detectChanges();
+    vi.advanceTimersByTime(UNDO_MS - 1000);
+    fixture.componentRef.setInput('key', { id: 'b' });
+    fixture.detectChanges();
+    vi.advanceTimersByTime(UNDO_MS - 1000);
+    expect(gone).toBe(0);
+    vi.advanceTimersByTime(1000);
+    expect(gone).toBe(1);
+  });
 });

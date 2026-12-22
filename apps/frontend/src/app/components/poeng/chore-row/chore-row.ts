@@ -182,12 +182,17 @@ export class ChoreRow {
   private readonly menuItems = viewChildren<ElementRef<HTMLButtonElement>>('menuItem');
 
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** The 180 ms slide-out before «act»; cleared if the row goes first (ST-4043) */
+  private slideOut: ReturnType<typeof setTimeout> | null = null;
   private start: { x: number; y: number } | null = null;
   /** Where a possible swipe started; null once the finger scrolls or lifts */
   private swipeStart: { x: number; y: number; id: number } | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.cancelPress());
+    inject(DestroyRef).onDestroy(() => {
+      this.cancelPress();
+      if (this.slideOut !== null) clearTimeout(this.slideOut);
+    });
   }
 
   protected readonly checkLabel = (title: string) =>
@@ -281,7 +286,10 @@ export class ChoreRow {
       return;
     }
     this.offset.set(dir * (this.host.nativeElement.offsetWidth || 1));
-    setTimeout(() => this.finish(which), SWIPE_OUT_MS);
+    this.slideOut = setTimeout(() => {
+      this.slideOut = null;
+      this.finish(which);
+    }, SWIPE_OUT_MS);
   }
 
   /** Back at rest without a transition: the page removes the row, or it stays if the call fails */

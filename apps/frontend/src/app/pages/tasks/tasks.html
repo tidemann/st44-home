@@ -268,6 +268,7 @@
         @if (undo(); as u) {
           <app-undo-sheet
             [text]="undoText(u.title)"
+            [key]="u"
             (undo)="onRestore(u.id)"
             (gone)="undo.set(null)"
           />

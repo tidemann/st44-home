@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ChoreRow, LONG_PRESS_MS, type RowAct } from './chore-row';
+import { ChoreRow, LONG_PRESS_MS, SWIPE_OUT_MS, type RowAct } from './chore-row';
 
 /** A PointerEvent with the fields the row reads (jsdom has no PointerEvent constructor) */
 function pointer(type: string, pointerType: string, x = 100, y = 100): Event {
@@ -295,6 +295,37 @@ describe('ChoreRow', () => {
       (fixture.nativeElement.querySelector('[role="checkbox"]') as HTMLElement).click();
       expect(toggled).toBe(1);
       expect(opened).toBe(0);
+    });
+  });
+
+  describe('swipe slide-out (ST-4043)', () => {
+    it('a row destroyed during the slide-out emits nothing', () => {
+      fixture.componentRef.setInput('canDone', true);
+      fixture.detectChanges();
+      const actions: RowAct[] = [];
+      row.act.subscribe((action: RowAct) => actions.push(action));
+      // Angular drops an emit on a destroyed output but warns (NG0953): the timer must be gone
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      card().dispatchEvent(pointer('pointerdown', 'touch', 100, 100));
+      card().dispatchEvent(pointer('pointermove', 'touch', 300, 100));
+      card().dispatchEvent(pointer('pointerup', 'touch', 300, 100));
+      fixture.destroy();
+      vi.advanceTimersByTime(SWIPE_OUT_MS + 50);
+      expect(actions).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it('a row still there emits done after the slide-out', () => {
+      fixture.componentRef.setInput('canDone', true);
+      fixture.detectChanges();
+      const actions: RowAct[] = [];
+      row.act.subscribe((action: RowAct) => actions.push(action));
+      card().dispatchEvent(pointer('pointerdown', 'touch', 100, 100));
+      card().dispatchEvent(pointer('pointermove', 'touch', 300, 100));
+      card().dispatchEvent(pointer('pointerup', 'touch', 300, 100));
+      vi.advanceTimersByTime(SWIPE_OUT_MS + 50);
+      expect(actions).toEqual(['done']);
     });
   });
 });
