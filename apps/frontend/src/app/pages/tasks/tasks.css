@@ -413,3 +413,48 @@
     transform: rotate(360deg);
   }
 }
+
+/* «Fjernet denne uken» (ST-4043): history rows on the background, hairline dividers */
+.skipped {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.skipped-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.skipped-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.skipped-title {
+  font-family: var(--font-text);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.skipped-meta {
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* While «Angre» shows, the last row can scroll clear of the sheet (58 px + 8 px) */
+@media (max-width: 1023.98px) {
+  .col-a.undo-pad {
+    padding-bottom: 66px;
+  }
+}

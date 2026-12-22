@@ -41,7 +41,7 @@
   @if (!loading() && !error()) {
     <!-- One stack on the phone; from 1024 px two: left today beside done today (desktop A) -->
     <div class="cols">
-      <div class="col">
+      <div class="col" [class.undo-pad]="!!undo()">
         <!-- «Mine oppgaver» (ST-3442 drawing 2): the parent's own chores today, at the top and
              only when there are some. «Ferdig» where the children's rows have «Minn på», no points.
              These rows are left out of the groups below -->
@@ -56,6 +56,10 @@
               [meta]="myTurnMeta(t)"
               [checkable]="true"
               [busy]="completingId() === t.assignmentId"
+              [canDone]="turnOpen(t)"
+              [canSkip]="canSkip() && turnOpen(t)"
+              [menu]="desktop()"
+              (act)="onMineAct($event, t.assignmentId!, t.name)"
               (check)="onCompleteMine(t.assignmentId!, t.name)"
             >
               <ng-container
@@ -75,6 +79,10 @@
               [checkable]="true"
               [busy]="completingId() === task.id"
               [note]="subtaskNote(task)"
+              [canDone]="true"
+              [canSkip]="canSkip()"
+              [menu]="desktop()"
+              (act)="onMineAct($event, task.id, task.title)"
               (check)="onCompleteMine(task.id, task.title)"
             >
               <ng-container
@@ -101,6 +109,10 @@
               [busy]="completingId() === task.id"
               [openable]="true"
               [note]="reminderNote(task) ?? subtaskNote(task)"
+              [canDone]="true"
+              [canSkip]="canSkip()"
+              [menu]="desktop()"
+              (act)="onRowAct($event, task)"
               (check)="onCompleteTask(task.id)"
               (open)="onEditTask(task.id)"
             >
@@ -131,6 +143,10 @@
               [busy]="completingId() === row.turn.assignmentId"
               [openable]="canRemind()"
               [note]="row.remind ? reminderNote(row.remind) : null"
+              [canDone]="turnOpen(row.turn)"
+              [canSkip]="canSkip() && turnOpen(row.turn)"
+              [menu]="desktop()"
+              (act)="onTurnAct($event, row.turn)"
               (check)="onCompleteTurn(row.turn)"
               (open)="turnPopup.set(row.turn)"
             >
@@ -161,6 +177,10 @@
               [checkable]="true"
               [busy]="completingId() === task.id"
               [openable]="true"
+              [canDone]="true"
+              [canSkip]="canSkip()"
+              [menu]="desktop()"
+              (act)="onRowAct($event, task)"
               (check)="onCompleteTask(task.id)"
               (open)="onEditTask(task.id)"
             >
@@ -190,6 +210,10 @@
           <button type="button" class="newtask" (click)="openCreateTask()" i18n="@@home.newTask">
             + Ny oppgave
           </button>
+        }
+        <!-- «Angre» after «Fjern» (ST-4043, drawing 2): 5 s, polite, never takes focus -->
+        @if (undo(); as u) {
+          <app-undo-sheet [text]="undoText(u.title)" (undo)="onUndoSkip()" (gone)="undo.set(null)" />
         }
       </div>
 
@@ -343,6 +367,8 @@
     (closeRequested)="closeEditTask()"
     (formSubmitted)="onTaskUpdated($event)"
     (taskDeleted)="onTaskDeleted()"
+    [canSkip]="editCanSkip()"
+    (skipOnce)="onSkipFromEdit()"
   />
 
   <!-- «Etter tur»: history and «Flytt turen», the same popup as on «Oppgaver» (ST-2075) -->

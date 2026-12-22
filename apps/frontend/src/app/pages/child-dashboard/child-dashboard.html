@@ -104,7 +104,12 @@
         @if (myTurns().length > 0) {
           <app-group-label i18n-label="@@childDashboard.yourTurn" label="Din tur" />
           @for (turn of myTurns(); track turn.taskId) {
-            <app-chore-row [title]="turn.name" [meta]="myTurnMeta(turn)">
+            <app-chore-row
+              [title]="turn.name"
+              [meta]="myTurnMeta(turn)"
+              [canDone]="!isCompleting(turn.assignmentId!)"
+              (act)="$event === 'done' && onTurnDone(turn)"
+            >
               <button
                 row-action
                 type="button"
@@ -141,6 +146,8 @@
               [meta]="overdueMeta(task)"
               [note]="subtaskNote(task)"
               [overdue]="true"
+              [canDone]="!hasSubtasks(task) && !isCompleting(task.id)"
+              (act)="$event === 'done' && onMarkDone(task)"
             >
               @if (!hasSubtasks(task)) {
                 <button
@@ -191,6 +198,8 @@
               [counter]="task.takeCounter ?? null"
               (counterOpen)="counterFor.set(task)"
               [note]="subtaskNote(task)"
+              [canDone]="!hasSubtasks(task) && !isCompleting(task.id)"
+              (act)="$event === 'done' && onMarkDone(task)"
             >
               @if (!hasSubtasks(task)) {
                 <button
