@@ -129,7 +129,9 @@ export class Home implements OnInit {
     const id = this.editingAssignmentId();
     return (
       this.canSkip() &&
-      [...this.overdueTasks(), ...this.todayTasks()].some((a) => a.id === id && a.status === 'pending')
+      [...this.overdueTasks(), ...this.todayTasks()].some(
+        (a) => a.id === id && a.status === 'pending',
+      )
     );
   });
   /** Today's open chores ("Igjen i dag") */
@@ -711,7 +713,6 @@ export class Home implements OnInit {
     }
   }
 
-
   /**
    * Swipe left «Fjern» (ST-4043): parents only, open occurrences only. A turn dated after
    * today (the new turn after a «Fjern») is not due yet, so it does not swipe
@@ -783,7 +784,9 @@ export class Home implements OnInit {
       await Promise.all([this.loadDay(household), this.loadTurns(household)]);
     } catch (err) {
       console.error('Failed to undo skip:', err);
-      this.error.set($localize`:@@home.unskipFailed:Kunne ikke angre. Se «Fjernet denne uken» på Oppgaver.`);
+      this.error.set(
+        $localize`:@@home.unskipFailed:Kunne ikke angre. Se «Fjernet denne uken» på Oppgaver.`,
+      );
     }
   }
   /**

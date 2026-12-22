@@ -266,7 +266,11 @@
         }
         <!-- «Angre» after «Fjern» (ST-4043, drawing 2): 5 s, polite, never takes focus -->
         @if (undo(); as u) {
-          <app-undo-sheet [text]="undoText(u.title)" (undo)="onRestore(u.id)" (gone)="undo.set(null)" />
+          <app-undo-sheet
+            [text]="undoText(u.title)"
+            (undo)="onRestore(u.id)"
+            (gone)="undo.set(null)"
+          />
         }
       </div>
 

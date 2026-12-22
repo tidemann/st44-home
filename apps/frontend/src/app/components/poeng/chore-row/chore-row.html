@@ -58,8 +58,18 @@
         <span i18n="@@choreRow.swipeSkip">Fjern</span>
         <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
           <rect x="3" y="4.5" width="16" height="14" rx="2.5" stroke="#fff" stroke-width="1.8" />
-          <path d="M3 8.8h16M7.5 2.8v3.4M14.5 2.8v3.4" stroke="#fff" stroke-width="1.8" stroke-linecap="round" />
-          <path d="m8.8 11.4 4.4 4.4m0-4.4-4.4 4.4" stroke="#fff" stroke-width="1.8" stroke-linecap="round" />
+          <path
+            d="M3 8.8h16M7.5 2.8v3.4M14.5 2.8v3.4"
+            stroke="#fff"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+          <path
+            d="m8.8 11.4 4.4 4.4m0-4.4-4.4 4.4"
+            stroke="#fff"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
         </svg>
       </span>
     }
@@ -151,7 +161,6 @@
       <ng-container *ngTemplateOutlet="action" />
       <ng-container *ngTemplateOutlet="more" />
     }
-
 
     @if (note(); as n) {
       <span class="note" [class.rust]="n.tone === 'overdue'" [class.plain]="n.tone === 'plain'">
@@ -248,17 +257,38 @@
       @if (menuOpen()) {
         <span class="menu" role="menu" (keydown)="onMenuKey($event)">
           @if (canDone()) {
-            <button #menuItem type="button" role="menuitem" class="mi" (click)="pickMenu('done')" i18n="@@choreRow.menuDone">
+            <button
+              #menuItem
+              type="button"
+              role="menuitem"
+              class="mi"
+              (click)="pickMenu('done')"
+              i18n="@@choreRow.menuDone"
+            >
               Merk som gjort
             </button>
           }
           @if (openable()) {
-            <button #menuItem type="button" role="menuitem" class="mi" (click)="pickMenu('edit')" i18n="@@choreRow.menuEdit">
+            <button
+              #menuItem
+              type="button"
+              role="menuitem"
+              class="mi"
+              (click)="pickMenu('edit')"
+              i18n="@@choreRow.menuEdit"
+            >
               Rediger oppgaven
             </button>
           }
           @if (canSkip()) {
-            <button #menuItem type="button" role="menuitem" class="mi mi-skip" (click)="pickMenu('skip')" i18n="@@choreRow.menuSkip">
+            <button
+              #menuItem
+              type="button"
+              role="menuitem"
+              class="mi mi-skip"
+              (click)="pickMenu('skip')"
+              i18n="@@choreRow.menuSkip"
+            >
               Fjern denne gangen
             </button>
           }

@@ -620,7 +620,10 @@ export class TaskService {
 
   /** «Angre» / «Hent tilbake» (ST-4043): open again; a past day reads «Forfalt» */
   async unskipAssignment(assignmentId: string): Promise<UnskipAssignmentResponse> {
-    return this.apiService.post<UnskipAssignmentResponse>(`/assignments/${assignmentId}/unskip`, {});
+    return this.apiService.post<UnskipAssignmentResponse>(
+      `/assignments/${assignmentId}/unskip`,
+      {},
+    );
   }
 
   /** «Fjernet denne uken» on Oppgaver (ST-4043): removed in the last 7 days, newest first */

@@ -491,7 +491,6 @@ export class Tasks implements OnInit {
     }
   }
 
-
   // ===== «Fjern» this time only (ST-4043, drawn on ST-4040) =====
 
   protected readonly desktop = isDesktopSignal();
@@ -506,7 +505,10 @@ export class Tasks implements OnInit {
   private readonly editingRow = signal<Assignment | null>(null);
   protected readonly editCanSkip = computed(() => {
     const a = this.editingRow();
-    return !!a && [...this.overdue(), ...this.today()].some((x) => x.id === a.id && x.status === 'pending');
+    return (
+      !!a &&
+      [...this.overdue(), ...this.today()].some((x) => x.id === a.id && x.status === 'pending')
+    );
   });
 
   protected undoText(title: string): string {
@@ -591,7 +593,9 @@ export class Tasks implements OnInit {
       await Promise.all([this.loadTasks(true), this.loadSkipped(this.householdId())]);
     } catch (err) {
       console.error('Unskip task error:', err);
-      this.error.set($localize`:@@tasks.unskipFailed:Kunne ikke hente oppgaven tilbake. Prøv igjen.`);
+      this.error.set(
+        $localize`:@@tasks.unskipFailed:Kunne ikke hente oppgaven tilbake. Prøv igjen.`,
+      );
     }
   }
 
