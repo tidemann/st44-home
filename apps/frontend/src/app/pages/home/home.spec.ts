@@ -804,7 +804,7 @@ describe('Home', () => {
 
   describe('«Fjern» and «Angre» (ST-4043)', () => {
     const emma = '00000000-0000-4000-8000-0000000000c3';
-    const today = new Date().toISOString().slice(0, 10);
+    const today = isoDay();
     const row = {
       id: 'a-1',
       title: 'Rydde rommet',

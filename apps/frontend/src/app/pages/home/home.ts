@@ -909,6 +909,7 @@ export class Home implements OnInit {
   protected closeEditTask(): void {
     this.editTaskOpen.set(false);
     this.selectedTask.set(null);
+    this.editingAssignmentId.set(null);
   }
 
   protected readonly capitalize = capitalize;
