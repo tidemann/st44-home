@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { provideRouter } from '@angular/router';
@@ -26,6 +26,8 @@ describe('Home', () => {
     deleteTask: ReturnType<typeof vi.fn>;
     createTask: ReturnType<typeof vi.fn>;
     uncompleteTask: ReturnType<typeof vi.fn>;
+    skipAssignment: ReturnType<typeof vi.fn>;
+    unskipAssignment: ReturnType<typeof vi.fn>;
   };
   let mockChildrenService: {
     listChildren: ReturnType<typeof vi.fn>;
@@ -59,6 +61,8 @@ describe('Home', () => {
       deleteTask: vi.fn(),
       createTask: vi.fn(),
       uncompleteTask: vi.fn(),
+      skipAssignment: vi.fn().mockResolvedValue({}),
+      unskipAssignment: vi.fn().mockResolvedValue({}),
     };
     mockChildrenService = { listChildren: vi.fn(), listAssignees: vi.fn() };
     mockAuthService = {
@@ -795,6 +799,72 @@ describe('Home', () => {
       const overdue = component['overdueTasks']();
       expect(overdue.map((a) => a.title)).toEqual(['Søppel og pant ut']);
       expect(component['rowMeta'](overdue[0], true)).toBe('Jonas – forfalt i går');
+    });
+  });
+
+  describe('«Fjern» and «Angre» (ST-4043)', () => {
+    const emma = '00000000-0000-4000-8000-0000000000c3';
+    const today = new Date().toISOString().slice(0, 10);
+    const row = {
+      id: 'a-1',
+      title: 'Rydde rommet',
+      childId: emma,
+      childName: 'Emma',
+      childIsAdult: false,
+      status: 'pending',
+      date: today,
+      points: 10,
+    } as Assignment;
+
+    async function render(desktop = false): Promise<HTMLElement> {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: desktop,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      fixture = TestBed.createComponent(Home);
+      component = fixture.componentInstance;
+      mockChildrenService.listAssignees.mockResolvedValue([
+        { id: emma, householdId: 'household-1', name: 'Emma', birthYear: 2016, isAdult: false },
+      ]);
+      mockDay.load.mockResolvedValue({ today: [row], overdue: [] });
+      fixture.detectChanges();
+      await component.ngOnInit();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('removes the row, shows «Angre», and «Angre» brings it back', async () => {
+      const el = await render();
+      component['onRowAct']('skip', row);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(mockTaskService.skipAssignment).toHaveBeenCalledWith('a-1');
+      expect(component['todayTasks']().map((a) => a.id)).not.toContain('a-1');
+      expect(el.querySelector('app-undo-sheet [role="status"]')!.textContent).toContain(
+        'Fjernet: Rydde rommet',
+      );
+
+      const loads = mockDay.load.mock.calls.length;
+      el.querySelector<HTMLButtonElement>('app-undo-sheet button.undo')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(mockTaskService.unskipAssignment).toHaveBeenCalledWith('a-1');
+      expect(mockDay.load.mock.calls.length).toBeGreaterThan(loads);
+      expect(component['todayTasks']().map((a) => a.id)).toContain('a-1');
+      expect(el.querySelector('app-undo-sheet')).toBeNull();
+    });
+
+    it('shows the «⋯» menu on desktop and not on the phone', async () => {
+      let el = await render(false);
+      expect(el.querySelector('app-chore-row .more')).toBeNull();
+      el = await render(true);
+      expect(el.querySelector('app-chore-row .more')).not.toBeNull();
     });
   });
 });

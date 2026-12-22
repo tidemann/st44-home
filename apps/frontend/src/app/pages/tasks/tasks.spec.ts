@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, ActivatedRoute } from '@angular/router';
 import { signal } from '@angular/core';
@@ -27,6 +27,9 @@ describe('Tasks (Poeng task list)', () => {
     deleteTask: ReturnType<typeof vi.fn>;
     reassignTask: ReturnType<typeof vi.fn>;
     bulkDeleteTasks: ReturnType<typeof vi.fn>;
+    skipAssignment: ReturnType<typeof vi.fn>;
+    unskipAssignment: ReturnType<typeof vi.fn>;
+    getSkippedAssignments: ReturnType<typeof vi.fn>;
   };
   let mockChildren: {
     listChildren: ReturnType<typeof vi.fn>;
@@ -97,6 +100,9 @@ describe('Tasks (Poeng task list)', () => {
       deleteTask: vi.fn().mockReturnValue(of(undefined)),
       reassignTask: vi.fn().mockReturnValue(of({})),
       bulkDeleteTasks: vi.fn().mockReturnValue(of({ deleted: [], failed: [] })),
+      skipAssignment: vi.fn().mockResolvedValue({}),
+      unskipAssignment: vi.fn().mockResolvedValue({}),
+      getSkippedAssignments: vi.fn().mockResolvedValue([]),
     };
     mockChildren = {
       listChildren: vi.fn().mockResolvedValue([emma, jonas]),
@@ -740,6 +746,86 @@ describe('Tasks (Poeng task list)', () => {
       component['onTaskDelete']();
       expect(mockTaskService.deleteTask).toHaveBeenCalledWith('household-1', 'task-2');
       expect(mockTaskService.bulkDeleteTasks).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('«Fjern», «Angre» and «Fjernet denne uken» (ST-4043)', () => {
+    const skipped = {
+      id: 'open-emma',
+      taskId: 'task-1',
+      title: 'Rydde rommet',
+      childId: 'child-1',
+      childName: 'Emma',
+      date: '2024-01-15',
+      skippedAt: '2024-01-15T08:00:00Z',
+      skippedBy: 'user-1',
+      skippedByName: 'Kari',
+    };
+
+    function stubWidth(desktop: boolean): void {
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: desktop,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+    }
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('removes the row, shows «Angre», and «Angre» opens it again', async () => {
+      fixture.detectChanges();
+      await component['loadTasks']();
+      mockTaskService.getSkippedAssignments.mockResolvedValue([skipped]);
+      component['onRowAct']('skip', component['openRows']()[0]);
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+
+      expect(mockTaskService.skipAssignment).toHaveBeenCalledWith('open-emma');
+      expect(component['openRows']().map((a) => a.id)).not.toContain('open-emma');
+      expect(el.querySelector('app-undo-sheet [role="status"]')!.textContent).toContain(
+        'Fjernet: Rydde rommet',
+      );
+
+      el.querySelector<HTMLButtonElement>('app-undo-sheet button.undo')!.click();
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+
+      expect(mockTaskService.unskipAssignment).toHaveBeenCalledWith('open-emma');
+      expect(el.querySelector('app-undo-sheet')).toBeNull();
+    });
+
+    it('lists «Fjernet denne uken» with who removed it, and «Hent tilbake» restores', async () => {
+      mockTaskService.getSkippedAssignments.mockResolvedValue([skipped]);
+      fixture.detectChanges();
+      await component['loadTasks']();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const row = el.querySelector('.skipped-row')!;
+
+      expect(row.querySelector('.skipped-title')!.textContent!.trim()).toBe('Rydde rommet');
+      expect(row.querySelector('.skipped-meta')!.textContent).toContain('fjernet av Kari');
+      mockTaskService.getSkippedAssignments.mockResolvedValue([]);
+      row.querySelector<HTMLButtonElement>('.rbtn')!.click();
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+
+      expect(mockTaskService.unskipAssignment).toHaveBeenCalledWith('open-emma');
+      expect(el.querySelector('.skipped-row')).toBeNull();
+    });
+
+    it('shows the «⋯» menu on desktop and not on the phone', async () => {
+      for (const desktop of [false, true]) {
+        stubWidth(desktop);
+        fixture = TestBed.createComponent(Tasks);
+        component = fixture.componentInstance;
+        fixture.detectChanges();
+        await component['loadTasks']();
+        fixture.detectChanges();
+        const more = (fixture.nativeElement as HTMLElement).querySelectorAll('app-chore-row .more');
+        expect(more.length > 0).toBe(desktop);
+      }
     });
   });
 });

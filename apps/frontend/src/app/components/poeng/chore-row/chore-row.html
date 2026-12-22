@@ -255,7 +255,7 @@
         </svg>
       </button>
       @if (menuOpen()) {
-        <span class="menu" role="menu" (keydown)="onMenuKey($event)">
+        <span class="menu" role="menu" tabindex="-1" (keydown)="onMenuKey($event)">
           @if (canDone()) {
             <button
               #menuItem

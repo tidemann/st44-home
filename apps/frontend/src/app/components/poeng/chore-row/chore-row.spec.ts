@@ -226,7 +226,10 @@ describe('ChoreRow', () => {
   });
 
   describe('row menu (ST-4043)', () => {
-    const items = () => fixture.nativeElement.querySelectorAll('.menu [role="menuitem"]') as NodeListOf<HTMLButtonElement>;
+    const items = () =>
+      fixture.nativeElement.querySelectorAll(
+        '.menu [role="menuitem"]',
+      ) as NodeListOf<HTMLButtonElement>;
 
     it('offers three actions and emits skip from the last one', () => {
       fixture.componentRef.setInput('menu', true);

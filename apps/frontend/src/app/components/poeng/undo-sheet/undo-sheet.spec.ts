@@ -27,8 +27,12 @@ describe('UndoSheet', () => {
   });
 
   it('shows the removed chore and an Angre button', () => {
-    expect((fixture.nativeElement.querySelector('[role="status"]') as HTMLElement).textContent).toContain('Fjernet: Rydde rommet');
-    expect((fixture.nativeElement.querySelector('button.undo') as HTMLButtonElement).textContent).toContain('Angre');
+    expect(
+      (fixture.nativeElement.querySelector('[role="status"]') as HTMLElement).textContent,
+    ).toContain('Fjernet: Rydde rommet');
+    expect(
+      (fixture.nativeElement.querySelector('button.undo') as HTMLButtonElement).textContent,
+    ).toContain('Angre');
   });
 
   it('emits undo when Angre is clicked', () => {
