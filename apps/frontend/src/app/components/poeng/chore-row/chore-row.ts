@@ -401,7 +401,7 @@ function swallowNextClick(lifted = false): void {
   };
   window.addEventListener('click', swallow, true);
   if (lifted) {
-    // Called from inside the lift (a swipe, ST-4060): its click comes now or never
+    // Called from inside the lift (a swipe, ST-4062): its click comes now or never
     timer = setTimeout(release, 400);
     return;
   }
