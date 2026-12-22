@@ -163,6 +163,15 @@ export class TaskFormModal {
   taskDeleted = output<void>();
 
   /**
+   * A parent opened this from an open occurrence (Forfalt, I dag): «Fjern denne gangen», the
+   * one-tap way to the swipe-left «Fjern» on the phone (ST-4043, WCAG 2.5.1)
+   */
+  canSkip = input<boolean>(false);
+
+  /** Tapped «Fjern denne gangen»: remove this occurrence only */
+  skipOnce = output<void>();
+
+  /**
    * Form builder
    */
   private readonly fb = inject(FormBuilder);

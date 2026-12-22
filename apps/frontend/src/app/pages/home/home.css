@@ -215,3 +215,10 @@ app-failed-tasks-section {
     outline-offset: 2px;
   }
 }
+
+/* While «Angre» shows (ST-4043), the last row can scroll clear of the sheet (58 px + 8 px) */
+@media (max-width: 1023.98px) {
+  .col.undo-pad {
+    padding-bottom: 66px;
+  }
+}

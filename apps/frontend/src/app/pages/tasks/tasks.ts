@@ -23,14 +23,16 @@ import {
 import { ReassignTaskModal } from '../../components/modals/reassign-task-modal/reassign-task-modal';
 import { Modal } from '../../components/modals/modal/modal';
 import { PageComponent } from '../../components/page/page';
-import { ChoreRow } from '../../components/poeng/chore-row/chore-row';
+import { ChoreRow, type RowAct } from '../../components/poeng/chore-row/chore-row';
+import { UndoSheet } from '../../components/poeng/undo-sheet/undo-sheet';
+import { isDesktopSignal } from '../../utils/desktop-query';
 import { GroupLabel } from '../../components/poeng/group-label/group-label';
 import { EmptyGroup } from '../../components/poeng/empty-group/empty-group';
 import { TurnPopup, type TurnPopupView } from '../../components/turn-popup/turn-popup';
 import { TakeCounterPopup } from '../../components/take-counter-popup/take-counter-popup';
 import { TurnService, nextInTurn, turnChild } from '../../services/turn.service';
 import { HouseholdStore } from '../../stores/household.store';
-import { capitalize, clockTime, dayWord, doneWhen } from '../../utils/poeng-format';
+import { capitalize, clockTime, dayWord, doneWhen, isoDay } from '../../utils/poeng-format';
 import { hasNoChildrenLeft } from '../../utils/task-children';
 import {
   summarizeSubtasks,
@@ -38,6 +40,7 @@ import {
   type Child,
   type Assignment,
   type TaskTurn,
+  type SkippedAssignment,
 } from '@st44/types';
 import { SubtaskReviewModal } from '../../components/modals/subtask-review-modal/subtask-review-modal';
 import { doneLine, hasSubtasks, sentLine } from '../../utils/subtask-lines';
@@ -82,6 +85,7 @@ const COUNT_WORDS = [
     Modal,
     PageComponent,
     ChoreRow,
+    UndoSheet,
     GroupLabel,
     EmptyGroup,
     TurnPopup,
@@ -354,6 +358,7 @@ export class Tasks implements OnInit {
         firstValueFrom(this.taskService.getTasks(household, true)),
         this.loadTurns(household),
         this.childrenService.listAssignees(household),
+        this.loadSkipped(household),
       ]);
       this.today.set(day.today);
       this.overdue.set(day.overdue);
@@ -486,6 +491,123 @@ export class Tasks implements OnInit {
     }
   }
 
+  // ===== «Fjern» this time only (ST-4043, drawn on ST-4040) =====
+
+  protected readonly desktop = isDesktopSignal();
+
+  /** The «Angre» sheet after «Fjern»; null hides it */
+  protected readonly undo = signal<{ id: string; title: string } | null>(null);
+
+  /** «Fjernet denne uken»: removed in the last 7 days, newest first */
+  protected readonly skipped = signal<SkippedAssignment[]>([]);
+
+  /** The day row the edit popup was opened from, for «Fjern denne gangen» */
+  private readonly editingRow = signal<Assignment | null>(null);
+  protected readonly editCanSkip = computed(() => {
+    const a = this.editingRow();
+    return (
+      !!a &&
+      [...this.overdue(), ...this.today()].some((x) => x.id === a.id && x.status === 'pending')
+    );
+  });
+
+  protected undoText(title: string): string {
+    return $localize`:@@tasks.skippedUndo:Fjernet: ${title}:title:`;
+  }
+
+  /** «Mathea – i dag, fjernet av Kari» */
+  protected skippedMeta(s: SkippedAssignment): string {
+    const who = s.childName || $localize`:@@tasks.anyone:Alle`;
+    const day = dayWord(s.date);
+    return s.skippedByName
+      ? $localize`:@@tasks.skippedMeta:${who}:who: – ${day}:day:, fjernet av ${s.skippedByName}:by:`
+      : $localize`:@@tasks.skippedMetaNoBy:${who}:who: – ${day}:day:`;
+  }
+
+  /** A past day comes back as «Forfalt»: the button says so */
+  protected restoreLabel(s: SkippedAssignment): string {
+    return s.date < isoDay()
+      ? $localize`:@@tasks.restorePastLabel:Hent tilbake ${s.title}:title:, den blir forfalt`
+      : $localize`:@@tasks.restoreLabel:Hent tilbake ${s.title}:title:`;
+  }
+
+  /** A turn dated after today (the new turn after a «Fjern») is not due yet */
+  protected turnOpen(t: TaskTurn): boolean {
+    return !!t.assignmentId && (!t.turnDate || t.turnDate <= isoDay());
+  }
+
+  protected onRowAct(act: RowAct, a: Assignment): void {
+    if (act === 'done') void this.onComplete(a);
+    else if (act === 'edit') this.onOpenRow(a);
+    else void this.skipRow(a.id, a.title);
+  }
+
+  protected async onTurnAct(act: RowAct, t: TaskTurn): Promise<void> {
+    if (act === 'edit') {
+      this.openTurn(t);
+      return;
+    }
+    if (!t.assignmentId) return;
+    if (act === 'skip') {
+      await this.skipRow(t.assignmentId, t.name);
+      return;
+    }
+    this.completingId.set(t.assignmentId);
+    try {
+      await this.taskService.completeTask(t.assignmentId);
+      await this.loadTasks(true);
+    } catch (err) {
+      console.error('Complete turn error:', err);
+      this.error.set($localize`:@@tasks.completeFailed:Kunne ikke merke oppgaven som ferdig`);
+    } finally {
+      this.completingId.set(null);
+    }
+  }
+
+  /** «Fjern denne gangen» in the edit popup (phone one-tap, WCAG 2.5.1) */
+  protected onSkipFromEdit(): void {
+    const a = this.editingRow();
+    this.closeEdit();
+    if (a) void this.skipRow(a.id, a.title);
+  }
+
+  private async skipRow(id: string, title: string): Promise<void> {
+    try {
+      await this.taskService.skipAssignment(id);
+      this.today.update((list) => list.filter((x) => x.id !== id));
+      this.overdue.update((list) => list.filter((x) => x.id !== id));
+      this.undo.set({ id, title });
+      const household = this.householdId();
+      if (household) await Promise.all([this.loadTurns(household), this.loadSkipped(household)]);
+    } catch (err) {
+      console.error('Skip task error:', err);
+      this.error.set($localize`:@@tasks.skipFailed:Kunne ikke fjerne oppgaven. Prøv igjen.`);
+    }
+  }
+
+  /** «Angre» (5 s) and «Hent tilbake» (no limit): open again; a past day reads «Forfalt» */
+  protected async onRestore(id: string): Promise<void> {
+    if (this.undo()?.id === id) this.undo.set(null);
+    try {
+      await this.taskService.unskipAssignment(id);
+      await Promise.all([this.loadTasks(true), this.loadSkipped(this.householdId())]);
+    } catch (err) {
+      console.error('Unskip task error:', err);
+      this.error.set(
+        $localize`:@@tasks.unskipFailed:Kunne ikke hente oppgaven tilbake. Prøv igjen.`,
+      );
+    }
+  }
+
+  private async loadSkipped(household: string): Promise<void> {
+    if (!household) return;
+    try {
+      this.skipped.set(await this.taskService.getSkippedAssignments(household));
+    } catch (err) {
+      // The group is extra: the page works without it
+      console.error('Load skipped error:', err);
+    }
+  }
   /** Day-row tap: «Alle kan ta den» chores open «Hvem ligger foran?» (ST-3957), others edit */
   protected onOpenRow(a: Assignment): void {
     const task = this.taskService.tasks().find((t) => t.id === a.taskId);
@@ -493,6 +615,7 @@ export class Tasks implements OnInit {
       this.counterFor.set(a);
       return;
     }
+    this.editingRow.set(a);
     this.onEdit(a.taskId);
   }
 
@@ -546,6 +669,7 @@ export class Tasks implements OnInit {
 
   protected closeEdit(): void {
     this.editOpen.set(false);
+    this.editingRow.set(null);
     this.editingTask.set(null);
   }
 

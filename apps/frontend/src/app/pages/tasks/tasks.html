@@ -76,7 +76,7 @@
     <!-- Rule 4: from 1024 px today's work on the left, what is done and every chore on the right;
          on the phone the two columns are one list in the same order -->
     <div [class.cols]="!selecting()" [class.selecting]="selecting()">
-      <div class="col-a">
+      <div class="col-a" [class.undo-pad]="!!undo()">
         @if (selecting()) {
           <!-- Some did not go: the overdue card, and what failed stays chosen (ST-1343, e2) -->
           @if (failure()) {
@@ -125,6 +125,10 @@
                 [metaStrong]="turnHolder(t)"
                 [meta]="turnMeta(t)"
                 [points]="points(t.points)"
+                [canDone]="turnOpen(t)"
+                [canSkip]="turnOpen(t)"
+                [menu]="desktop()"
+                (act)="onTurnAct($event, t)"
                 [openable]="true"
                 (open)="openTurn(t)"
               />
@@ -151,6 +155,10 @@
                 [busy]="completingId() === a.id"
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
+                [canDone]="true"
+                [canSkip]="true"
+                [menu]="desktop()"
+                (act)="onRowAct($event, a)"
                 (check)="onComplete(a)"
                 (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
@@ -188,6 +196,10 @@
                 [busy]="completingId() === a.id"
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
+                [canDone]="true"
+                [canSkip]="true"
+                [menu]="desktop()"
+                (act)="onRowAct($event, a)"
                 (check)="onComplete(a)"
                 (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
@@ -223,6 +235,10 @@
                 [busy]="completingId() === a.id"
                 [openable]="true"
                 [pressable]="isLive(a.taskId)"
+                [canDone]="true"
+                [canSkip]="true"
+                [menu]="desktop()"
+                (act)="onRowAct($event, a)"
                 (check)="onComplete(a)"
                 (open)="onOpenRow(a)"
                 (longPress)="onLongPress(a.taskId, $event)"
@@ -247,6 +263,15 @@
               <p class="empty-title" i18n="@@tasks.emptyDay">Ingen oppgaver i dag</p>
             </div>
           }
+        }
+        <!-- «Angre» after «Fjern» (ST-4043, drawing 2): 5 s, polite, never takes focus -->
+        @if (undo(); as u) {
+          <app-undo-sheet
+            [text]="undoText(u.title)"
+            [key]="u"
+            (undo)="onRestore(u.id)"
+            (gone)="undo.set(null)"
+          />
         }
       </div>
 
@@ -303,6 +328,31 @@
               {{ r }}
             </div>
           }
+        }
+
+        <!-- «Fjernet denne uken» (ST-4043, drawing 5 on ST-4040): parents only, history-row style;
+             «Hent tilbake» has no time limit, and a past day comes back as «Forfalt» -->
+        @if (skipped().length > 0) {
+          <app-group-label i18n-label="@@tasks.skippedGroup" label="Fjernet denne uken" />
+          <ul class="skipped">
+            @for (s of skipped(); track s.id) {
+              <li class="skipped-row">
+                <span class="skipped-text">
+                  <span class="skipped-title">{{ s.title }}</span>
+                  <span class="skipped-meta">{{ skippedMeta(s) }}</span>
+                </span>
+                <button
+                  type="button"
+                  class="rbtn"
+                  [attr.aria-label]="restoreLabel(s)"
+                  (click)="onRestore(s.id)"
+                  i18n="@@tasks.restore"
+                >
+                  Hent tilbake
+                </button>
+              </li>
+            }
+          </ul>
         }
 
         <!-- Below the picture: every template, so chores not due today can still be edited.
@@ -464,6 +514,8 @@
     (closeRequested)="closeEdit()"
     (formSubmitted)="onTaskUpdate($event)"
     (taskDeleted)="onTaskDelete()"
+    [canSkip]="editCanSkip()"
+    (skipOnce)="onSkipFromEdit()"
     (showCode)="onShowCode()"
   />
 

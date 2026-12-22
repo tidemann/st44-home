@@ -482,6 +482,86 @@
         <source>Allerede gjort av <x id="name" equiv-text="task.doneByName ?? &apos;&apos;"/></source>
         <target>Already done by <x id="name" equiv-text="task.doneByName ?? &apos;&apos;"/></target>
       </trans-unit>
+      <trans-unit id="choreRow.swipeDone" datatype="html">
+        <source>Gjort</source>
+        <target>Done</target>
+      </trans-unit>
+      <trans-unit id="choreRow.swipeSkip" datatype="html">
+        <source>Fjern</source>
+        <target>Remove</target>
+      </trans-unit>
+      <trans-unit id="choreRow.moreLabel" datatype="html">
+        <source>Flere valg for <x id="title" equiv-text="title"/></source>
+        <target>More options for <x id="title" equiv-text="title"/></target>
+      </trans-unit>
+      <trans-unit id="choreRow.menuDone" datatype="html">
+        <source>Merk som gjort</source>
+        <target>Mark as done</target>
+      </trans-unit>
+      <trans-unit id="choreRow.menuEdit" datatype="html">
+        <source>Rediger oppgaven</source>
+        <target>Edit the chore</target>
+      </trans-unit>
+      <trans-unit id="choreRow.menuSkip" datatype="html">
+        <source>Fjern denne gangen</source>
+        <target>Remove this time</target>
+      </trans-unit>
+      <trans-unit id="undoSheet.undo" datatype="html">
+        <source>Angre</source>
+        <target>Undo</target>
+      </trans-unit>
+      <trans-unit id="taskFormModal.skipOnce" datatype="html">
+        <source>Fjern denne gangen</source>
+        <target>Remove this time</target>
+      </trans-unit>
+      <trans-unit id="home.skippedUndo" datatype="html">
+        <source>Fjernet: <x id="title" equiv-text="title"/></source>
+        <target>Removed: <x id="title" equiv-text="title"/></target>
+      </trans-unit>
+      <trans-unit id="home.skipFailed" datatype="html">
+        <source>Kunne ikke fjerne oppgaven. Prøv igjen.</source>
+        <target>Could not remove the chore. Try again.</target>
+      </trans-unit>
+      <trans-unit id="home.unskipFailed" datatype="html">
+        <source>Kunne ikke angre. Se «Fjernet denne uken» på Oppgaver.</source>
+        <target>Could not undo. See “Removed this week” on Chores.</target>
+      </trans-unit>
+      <trans-unit id="tasks.skippedUndo" datatype="html">
+        <source>Fjernet: <x id="title" equiv-text="title"/></source>
+        <target>Removed: <x id="title" equiv-text="title"/></target>
+      </trans-unit>
+      <trans-unit id="tasks.skippedMeta" datatype="html">
+        <source><x id="who" equiv-text="who"/> – <x id="day" equiv-text="day"/>, fjernet av <x id="by" equiv-text="s.skippedByName"/></source>
+        <target><x id="who" equiv-text="who"/> – <x id="day" equiv-text="day"/>, removed by <x id="by" equiv-text="s.skippedByName"/></target>
+      </trans-unit>
+      <trans-unit id="tasks.skippedMetaNoBy" datatype="html">
+        <source><x id="who" equiv-text="who"/> – <x id="day" equiv-text="day"/></source>
+        <target><x id="who" equiv-text="who"/> – <x id="day" equiv-text="day"/></target>
+      </trans-unit>
+      <trans-unit id="tasks.restoreLabel" datatype="html">
+        <source>Hent tilbake <x id="title" equiv-text="s.title"/></source>
+        <target>Bring back <x id="title" equiv-text="s.title"/></target>
+      </trans-unit>
+      <trans-unit id="tasks.restorePastLabel" datatype="html">
+        <source>Hent tilbake <x id="title" equiv-text="s.title"/>, den blir forfalt</source>
+        <target>Bring back <x id="title" equiv-text="s.title"/>, it will be overdue</target>
+      </trans-unit>
+      <trans-unit id="tasks.restore" datatype="html">
+        <source>Hent tilbake</source>
+        <target>Bring back</target>
+      </trans-unit>
+      <trans-unit id="tasks.skipFailed" datatype="html">
+        <source>Kunne ikke fjerne oppgaven. Prøv igjen.</source>
+        <target>Could not remove the chore. Try again.</target>
+      </trans-unit>
+      <trans-unit id="tasks.unskipFailed" datatype="html">
+        <source>Kunne ikke hente oppgaven tilbake. Prøv igjen.</source>
+        <target>Could not bring the chore back. Try again.</target>
+      </trans-unit>
+      <trans-unit id="tasks.skippedGroup" datatype="html">
+        <source>Fjernet denne uken</source>
+        <target>Removed this week</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

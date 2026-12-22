@@ -357,3 +357,28 @@ fieldset {
   font-size: 0.875rem;
   color: var(--color-text-secondary, #555e64);
 }
+
+/* «Fjern denne gangen» (ST-4043): the menu item style of the PC «⋯» menu, a hairline above */
+.skip-once {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 0 4px;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  background: none;
+  font-family: var(--font-text);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.skip-once:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}

@@ -38,6 +38,42 @@
     }
   </button>
 } @else {
+  <!-- Swipe (ST-4043, drawn on ST-4040): the layer under the row; the row slides in its own box -->
+  @if (swipes() && offset() !== 0) {
+    @if (offset() > 0) {
+      <span class="layer layer-done" [class.armed]="armed()" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+          <path
+            d="M4 11.5 8.8 16.2 18 6.4"
+            stroke="#fff"
+            stroke-width="2.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span i18n="@@choreRow.swipeDone">Gjort</span>
+      </span>
+    } @else {
+      <span class="layer layer-skip" [class.armed]="armed()" aria-hidden="true">
+        <span i18n="@@choreRow.swipeSkip">Fjern</span>
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+          <rect x="3" y="4.5" width="16" height="14" rx="2.5" stroke="#fff" stroke-width="1.8" />
+          <path
+            d="M3 8.8h16M7.5 2.8v3.4M14.5 2.8v3.4"
+            stroke="#fff"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+          <path
+            d="m8.8 11.4 4.4 4.4m0-4.4-4.4 4.4"
+            stroke="#fff"
+            stroke-width="1.8"
+            stroke-linecap="round"
+          />
+        </svg>
+      </span>
+    }
+  }
   <!-- A pressable row draws the 2 px Ink line inside the card while a finger holds it (ST-1391) -->
   <div
     class="row"
@@ -46,10 +82,13 @@
     [class.turn]="turn()"
     [class.pressable]="pressable()"
     [class.held]="held()"
+    [class.swipes]="swipes()"
+    [class.swiping]="dragging()"
+    [style.transform]="offset() ? 'translateX(' + offset() + 'px)' : null"
     (pointerdown)="onPointerDown($event)"
     (pointermove)="onPointerMove($event)"
-    (pointerup)="cancelPress()"
-    (pointercancel)="cancelPress()"
+    (pointerup)="onPointerUp($event)"
+    (pointercancel)="onPointerCancel($event)"
     (pointerleave)="cancelPress()"
     (contextmenu)="onContextMenu($event)"
   >
@@ -106,6 +145,9 @@
     @if (points()) {
       <span class="pts">{{ points() }}</span>
     }
+    @if (turn()) {
+      <ng-container *ngTemplateOutlet="more" />
+    }
     <!-- «Etter tur» on Hjem (ST-2180, drawn on ST-2169): the turn line and the button share
          a second line, so the title and the points never move when the button changes -->
     @if (turn()) {
@@ -117,6 +159,7 @@
       </span>
     } @else {
       <ng-container *ngTemplateOutlet="action" />
+      <ng-container *ngTemplateOutlet="more" />
     }
 
     @if (note(); as n) {
@@ -189,4 +232,68 @@
       {{ meta() }}
     }
   </span>
+</ng-template>
+
+<!-- On a turn row the «⋯» stays on line 1, by the points -->
+<ng-template #more>
+  <!-- PC (ST-4043): «⋯» opens «Merk som gjort», «Rediger oppgaven», «Fjern denne gangen» -->
+  @if (menu() && (canDone() || canSkip() || openable())) {
+    <span class="more-wrap">
+      <button
+        #menuBtn
+        type="button"
+        class="more"
+        aria-haspopup="menu"
+        [attr.aria-expanded]="menuOpen()"
+        [attr.aria-label]="menuLabel(title())"
+        (click)="toggleMenu()"
+      >
+        <svg width="18" height="4" viewBox="0 0 18 4" fill="currentColor" aria-hidden="true">
+          <circle cx="2" cy="2" r="2" />
+          <circle cx="9" cy="2" r="2" />
+          <circle cx="16" cy="2" r="2" />
+        </svg>
+      </button>
+      @if (menuOpen()) {
+        <span class="menu" role="menu" tabindex="-1" (keydown)="onMenuKey($event)">
+          @if (canDone()) {
+            <button
+              #menuItem
+              type="button"
+              role="menuitem"
+              class="mi"
+              (click)="pickMenu('done')"
+              i18n="@@choreRow.menuDone"
+            >
+              Merk som gjort
+            </button>
+          }
+          @if (openable()) {
+            <button
+              #menuItem
+              type="button"
+              role="menuitem"
+              class="mi"
+              (click)="pickMenu('edit')"
+              i18n="@@choreRow.menuEdit"
+            >
+              Rediger oppgaven
+            </button>
+          }
+          @if (canSkip()) {
+            <button
+              #menuItem
+              type="button"
+              role="menuitem"
+              class="mi mi-skip"
+              (click)="pickMenu('skip')"
+              i18n="@@choreRow.menuSkip"
+            >
+              Fjern denne gangen
+            </button>
+          }
+        </span>
+      }
+    </span>
+  }
 </ng-template>

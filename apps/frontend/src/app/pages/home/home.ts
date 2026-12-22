@@ -18,7 +18,8 @@ import { FailedTasksSectionComponent } from '../../components/failed-tasks-secti
 import { PageComponent } from '../../components/page/page';
 import { SubtaskReviewModal } from '../../components/modals/subtask-review-modal/subtask-review-modal';
 import { doneLine, hasSubtasks, sentLine } from '../../utils/subtask-lines';
-import { ChoreRow } from '../../components/poeng/chore-row/chore-row';
+import { ChoreRow, type RowAct } from '../../components/poeng/chore-row/chore-row';
+import { UndoSheet } from '../../components/poeng/undo-sheet/undo-sheet';
 import { TickMoment } from '../../components/poeng/tick-moment/tick-moment';
 import { GroupLabel } from '../../components/poeng/group-label/group-label';
 import { EmptyGroup } from '../../components/poeng/empty-group/empty-group';
@@ -93,6 +94,7 @@ export function childCardColumns(count: number): number {
     NgTemplateOutlet,
     PageComponent,
     ChoreRow,
+    UndoSheet,
     GroupLabel,
     EmptyGroup,
     ChildPointsCard,
@@ -121,6 +123,17 @@ export class Home implements OnInit {
   // State signals
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** The occurrence the edit popup was opened from (ST-4043: «Fjern denne gangen») */
+  protected readonly editingAssignmentId = signal<string | null>(null);
+  protected readonly editCanSkip = computed(() => {
+    const id = this.editingAssignmentId();
+    return (
+      this.canSkip() &&
+      [...this.overdueTasks(), ...this.todayTasks()].some(
+        (a) => a.id === id && a.status === 'pending',
+      )
+    );
+  });
   /** Today's open chores ("Igjen i dag") */
   protected readonly todayTasks = signal<Assignment[]>([]);
   /** The approval popup of a chore with sub-tasks (ST-2042 sheet 4) */
@@ -701,6 +714,82 @@ export class Home implements OnInit {
   }
 
   /**
+   * Swipe left «Fjern» (ST-4043): parents only, open occurrences only. A turn dated after
+   * today (the new turn after a «Fjern») is not due yet, so it does not swipe
+   */
+  protected readonly canSkip = computed(() => !this.authService.hasRole('child'));
+
+  protected turnOpen(t: TaskTurn): boolean {
+    return !!t.assignmentId && (!t.turnDate || t.turnDate <= isoDay());
+  }
+
+  /** The «Angre» sheet after «Fjern»; null hides it */
+  protected readonly undo = signal<{ id: string; title: string } | null>(null);
+
+  protected undoText(title: string): string {
+    return $localize`:@@home.skippedUndo:Fjernet: ${title}:title:`;
+  }
+
+  /** A Forfalt or I dag row: swipe, «⋯» menu */
+  protected onRowAct(act: RowAct, a: Assignment): void {
+    if (act === 'done') void this.onCompleteTask(a.id);
+    else if (act === 'edit') this.onEditTask(a.id);
+    else void this.skipRow(a.id, a.title);
+  }
+
+  /** «Mine oppgaver»: the parent's own chores have no edit here */
+  protected onMineAct(act: RowAct, id: string, title: string): void {
+    if (act === 'done') void this.onCompleteMine(id, title);
+    else if (act === 'skip') void this.skipRow(id, title);
+  }
+
+  protected onTurnAct(act: RowAct, t: TaskTurn): void {
+    if (act === 'done') void this.onCompleteTurn(t);
+    else if (act === 'edit') this.turnPopup.set(t);
+    else if (t.assignmentId) void this.skipRow(t.assignmentId, t.name);
+  }
+
+  /** «Fjern denne gangen» in the edit popup (phone one-tap, WCAG 2.5.1) */
+  protected onSkipFromEdit(): void {
+    const id = this.editingAssignmentId();
+    const a = [...this.overdueTasks(), ...this.todayTasks()].find((x) => x.id === id);
+    this.closeEditTask();
+    if (a) void this.skipRow(a.id, a.title);
+  }
+
+  /** The row leaves at once; no points, not missed, and the chore comes back next time */
+  private async skipRow(id: string, title: string): Promise<void> {
+    const household = this.householdId();
+    try {
+      await this.taskService.skipAssignment(id);
+      this.todayTasks.update((list) => list.filter((t) => t.id !== id));
+      this.overdueTasks.update((list) => list.filter((t) => t.id !== id));
+      this.undo.set({ id, title });
+      // «Etter tur»: the turn stays with the same child, as a new row
+      if (household) void this.loadTurns(household);
+    } catch (err) {
+      console.error('Failed to skip task:', err);
+      this.error.set($localize`:@@home.skipFailed:Kunne ikke fjerne oppgaven. Prøv igjen.`);
+    }
+  }
+
+  /** «Angre»: back where it was; a past day reads «Forfalt» again */
+  protected async onUndoSkip(): Promise<void> {
+    const u = this.undo();
+    const household = this.householdId();
+    this.undo.set(null);
+    if (!u || !household) return;
+    try {
+      await this.taskService.unskipAssignment(u.id);
+      await Promise.all([this.loadDay(household), this.loadTurns(household)]);
+    } catch (err) {
+      console.error('Failed to undo skip:', err);
+      this.error.set(
+        $localize`:@@home.unskipFailed:Kunne ikke angre. Se «Fjernet denne uken» på Oppgaver.`,
+      );
+    }
+  }
+  /**
    * Handle task edit - open edit modal with task data
    *
    * The rows on this page are assignments, so the row hands us the
@@ -710,6 +799,7 @@ export class Home implements OnInit {
   protected onEditTask(assignmentId: string): void {
     const householdIdValue = this.householdId();
     if (!householdIdValue) return;
+    this.editingAssignmentId.set(assignmentId);
 
     const assignment = [
       ...this.overdueTasks(),
@@ -819,6 +909,7 @@ export class Home implements OnInit {
   protected closeEditTask(): void {
     this.editTaskOpen.set(false);
     this.selectedTask.set(null);
+    this.editingAssignmentId.set(null);
   }
 
   protected readonly capitalize = capitalize;

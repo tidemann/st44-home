@@ -339,3 +339,130 @@ button.cb:disabled {
   font-weight: 500;
   line-height: 1.4;
 }
+
+/* Swipe (ST-4043, drawn on ST-4040). The row slides inside its own box, clipped, so nothing
+   runs into the gutter; the layer under it has the row's 13 px radius */
+:host(.swipe-open) {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--r-card);
+}
+
+.row.swipes {
+  position: relative;
+  touch-action: pan-y;
+  transition: transform 180ms ease-out;
+}
+
+.row.swiping {
+  transition: none;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 15px;
+  border-radius: var(--r-card);
+  color: #fff;
+  font-family: var(--font-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* Done Green, white tick + «Gjort» in the checkbox column (5.34:1) */
+.layer-done {
+  background: var(--done);
+  justify-content: flex-start;
+}
+
+/* Muted, white «Fjern» + calendar-✕ at the right edge (6.62:1). Not rust: rust is «Slett» */
+.layer-skip {
+  background: var(--text-muted);
+  justify-content: flex-end;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row.swipes {
+    transition: none;
+  }
+}
+
+/* PC «⋯» (ST-4040 drawing 4): 36 × 36, 10 px radius, the chip-on-white tone, ink dots,
+   in a 44 px target */
+.more-wrap {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+
+.more {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  border: 0;
+  border-radius: var(--r-row-action);
+  background: var(--track);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.more::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.more:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Non-blocking popup tokens: white, 1.5 px muted edge, the sheet shadow, 13 px */
+.menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 228px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0;
+  background: var(--surface);
+  border: var(--popup-edge);
+  border-radius: var(--r-card);
+  box-shadow: var(--popup-shadow);
+}
+
+.mi {
+  min-height: 44px;
+  padding: 0 15px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-family: var(--font-text);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mi:hover {
+  background: var(--bg);
+}
+
+.mi:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -3px;
+}
+
+/* A hairline before the one that removes */
+.mi-skip {
+  border-top: 1px solid var(--hairline);
+}
