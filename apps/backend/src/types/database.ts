@@ -169,7 +169,7 @@ export interface TaskRow {
 // Task Assignments
 // ============================================================================
 
-export type TaskAssignmentStatus = 'pending' | 'completed' | 'overdue' | 'expired';
+export type TaskAssignmentStatus = 'pending' | 'completed' | 'overdue' | 'expired' | 'skipped';
 
 /**
  * Raw database row for task_assignments table
