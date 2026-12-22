@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ChoreRow, LONG_PRESS_MS } from './chore-row';
+import { ChoreRow, LONG_PRESS_MS, type RowAct } from './chore-row';
 
 /** A PointerEvent with the fields the row reads (jsdom has no PointerEvent constructor) */
 function pointer(type: string, pointerType: string, x = 100, y = 100): Event {
@@ -222,6 +222,50 @@ describe('ChoreRow', () => {
       const mouse = pointer('contextmenu', 'mouse');
       card().dispatchEvent(mouse);
       expect(mouse.defaultPrevented).toBe(false);
+    });
+  });
+
+  describe('row menu (ST-4043)', () => {
+    const items = () => fixture.nativeElement.querySelectorAll('.menu [role="menuitem"]') as NodeListOf<HTMLButtonElement>;
+
+    it('offers three actions and emits skip from the last one', () => {
+      fixture.componentRef.setInput('menu', true);
+      fixture.componentRef.setInput('canDone', true);
+      fixture.componentRef.setInput('canSkip', true);
+      fixture.componentRef.setInput('openable', true);
+      fixture.detectChanges();
+      const actions: RowAct[] = [];
+      row.act.subscribe((action: RowAct) => actions.push(action));
+      (fixture.nativeElement.querySelector('.more') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(items()).toHaveLength(3);
+      expect(items()[2].textContent?.trim()).toBe('Fjern denne gangen');
+      items()[2].click();
+      expect(actions).toEqual(['skip']);
+    });
+
+    it('emits open, not act, for Rediger oppgaven', () => {
+      fixture.componentRef.setInput('menu', true);
+      fixture.componentRef.setInput('canDone', true);
+      fixture.componentRef.setInput('canSkip', true);
+      fixture.componentRef.setInput('openable', true);
+      fixture.detectChanges();
+      const actions: RowAct[] = [];
+      row.act.subscribe((action: RowAct) => actions.push(action));
+      (fixture.nativeElement.querySelector('.more') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(items()[1].textContent?.trim()).toBe('Rediger oppgaven');
+      items()[1].click();
+      expect(opened).toBe(1);
+      expect(actions).toEqual([]);
+    });
+
+    it('has no more button when menu is false', () => {
+      fixture.componentRef.setInput('menu', false);
+      fixture.componentRef.setInput('canDone', true);
+      fixture.componentRef.setInput('canSkip', true);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.more')).toBeNull();
     });
   });
 

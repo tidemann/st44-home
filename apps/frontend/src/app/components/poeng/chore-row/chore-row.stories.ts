@@ -64,6 +64,18 @@ const meta: Meta<ChoreRow> = {
       control: 'boolean',
       description: 'The title area is a button that opens the chore',
     },
+    canDone: {
+      control: 'boolean',
+      description: 'Swipe right or choose «Merk som gjort»',
+    },
+    canSkip: {
+      control: 'boolean',
+      description: 'Swipe left or choose «Fjern denne gangen»',
+    },
+    menu: {
+      control: 'boolean',
+      description: 'Show the «⋯» menu button',
+    },
     box: {
       control: 'boolean',
       description: 'Show the empty box for a row that is neither checkable nor done',
@@ -141,6 +153,30 @@ export const Open: Story = {
   args: {
     title: 'Rydde rommet',
     meta: 'Mathea – I dag',
+  },
+};
+
+/** Parent: both swipe directions and all three menu actions. */
+export const WithMenu: Story = {
+  args: {
+    title: 'Rydde rommet',
+    meta: 'Mathea – I dag',
+    checkable: true,
+    openable: true,
+    canDone: true,
+    canSkip: true,
+    menu: true,
+  },
+};
+
+/** Child: may mark done, but not remove this occurrence or use the PC menu. */
+export const ChildRightOnly: Story = {
+  args: {
+    title: 'Rydde rommet',
+    meta: 'Mathea – I dag',
+    canDone: true,
+    canSkip: false,
+    menu: false,
   },
 };
 
