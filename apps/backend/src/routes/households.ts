@@ -325,7 +325,8 @@ async function getHouseholdDashboard(
       FROM task_assignments
       WHERE household_id = $1 
         AND date >= date_trunc('week', CURRENT_DATE)
-        AND date < date_trunc('week', CURRENT_DATE) + INTERVAL '7 days'`,
+        AND date < date_trunc('week', CURRENT_DATE) + INTERVAL '7 days'
+        AND status <> 'skipped'`,
       [id],
     );
 
@@ -347,6 +348,7 @@ async function getHouseholdDashboard(
       LEFT JOIN task_assignments ta ON ta.child_id = c.id 
         AND ta.date >= date_trunc('week', CURRENT_DATE)
         AND ta.date < date_trunc('week', CURRENT_DATE) + INTERVAL '7 days'
+        AND ta.status <> 'skipped'
       WHERE c.household_id = $1 AND c.is_adult = FALSE
       GROUP BY c.id, c.name
       ORDER BY c.name`,
@@ -528,7 +530,7 @@ async function getHouseholdMembers(
           COUNT(*) as total_tasks,
           SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as tasks_completed
         FROM task_assignments
-        WHERE household_id = $1 AND date = $2
+        WHERE household_id = $1 AND date = $2 AND status <> 'skipped'
         GROUP BY child_id
       ) today_stats ON c.id = today_stats.child_id
       WHERE c.household_id = $1 AND c.is_adult = FALSE`,

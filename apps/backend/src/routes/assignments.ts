@@ -1,4 +1,4 @@
-import { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Pool, PoolClient } from 'pg';
 import { z } from 'zod';
 import { authenticateUser } from '../middleware/auth.js';
@@ -6,7 +6,7 @@ import { validateHouseholdMembership } from '../middleware/household-membership.
 import { pool } from '../database.js';
 import { generateAssignments } from '../services/assignment-generator.js';
 import { pushService } from '../services/push.service.js';
-import { dateDoneTurnToday, passTurn } from '../services/turns.js';
+import { dateDoneTurnToday, openTurn, passTurn } from '../services/turns.js';
 import { mayTakeTurn, takeRotation } from '../services/anyone-can-take.js';
 import {
   UNDO_COMPLETE_SECONDS,
@@ -211,6 +211,58 @@ function notifyNextTurn(fastify: FastifyInstance, assignmentId: string): void {
   pushService
     .notifyNextTurn(assignmentId)
     .catch((err) => fastify.log.error({ err, assignmentId }, 'Next turn notification failed'));
+}
+
+interface SkipRow {
+  household_id: string;
+  task_id: string;
+  child_id: string | null;
+  date: string;
+  status: string;
+  rule_type: string;
+}
+
+/**
+ * The assignment locked for «Fjern» / «Hent tilbake» (ST-4043), when the user is a parent in
+ * its household; otherwise throws the HTTP error.
+ */
+async function loadForSkip(
+  client: PoolClient,
+  assignmentId: string,
+  userId: string | undefined,
+): Promise<SkipRow> {
+  const result = await client.query<SkipRow & { role: string | null }>(
+    `SELECT ta.household_id, ta.task_id, ta.child_id, ta.date::text AS date, ta.status,
+            t.rule_type, hm.role
+     FROM task_assignments ta
+     JOIN tasks t ON t.id = ta.task_id
+     LEFT JOIN household_members hm ON hm.household_id = ta.household_id AND hm.user_id = $2
+     WHERE ta.id = $1
+     FOR UPDATE OF ta`,
+    [assignmentId, userId ?? null],
+  );
+  const row = result.rows[0];
+  if (!row) throw new TransactionValidationError(404, 'Assignment not found');
+  if (row.role !== 'admin' && row.role !== 'parent') {
+    throw new TransactionValidationError(403, 'Only parents can remove a chore');
+  }
+  return row;
+}
+
+function sendSkipError(
+  fastify: FastifyInstance,
+  reply: FastifyReply,
+  error: unknown,
+  message: string,
+) {
+  if (error instanceof z.ZodError) {
+    return reply.code(400).send({ error: 'Validation failed' });
+  }
+  if (error instanceof TransactionValidationError) {
+    return reply.code(error.statusCode).send({ error: error.message });
+  }
+  fastify.log.error(error, message);
+  return reply.code(500).send({ error: message });
 }
 
 export default async function assignmentRoutes(fastify: FastifyInstance) {
@@ -579,7 +631,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
           FROM task_assignments ta
           JOIN tasks t ON ta.task_id = t.id
           LEFT JOIN task_completions tc ON ta.id = tc.task_assignment_id
-          WHERE ta.child_id = $1 AND ta.date = $2 AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending')
+          WHERE ta.child_id = $1 AND ta.date = $2 AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending') AND ta.status <> 'skipped'
         `;
 
         const queryParams: (string | undefined)[] = [childId, date];
@@ -687,7 +739,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
           LEFT JOIN children c ON ta.child_id = c.id
           LEFT JOIN children cb ON ta.completed_by = cb.id
           LEFT JOIN task_completions tc ON ta.id = tc.task_assignment_id
-          WHERE t.household_id = $1 AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending')
+          WHERE t.household_id = $1 AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending') AND ta.status <> 'skipped'
         `;
 
         const queryParams: (string | undefined)[] = [householdId];
@@ -1621,6 +1673,177 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         }
         fastify.log.error(error, 'Failed to submit assignment');
         return reply.code(500).send({ error: 'Failed to submit assignment' });
+      }
+    },
+  );
+  /**
+   * POST /api/assignments/:assignmentId/skip
+   * «Fjern denne gangen» (ST-4043): a parent removes this one occurrence. It gives no points,
+   * is not overdue and is left out of the lists, stats and streaks. An «Etter tur» turn stays
+   * with the same child: they get a new open turn.
+   */
+  fastify.post<{ Params: { assignmentId: string } }>(
+    '/api/assignments/:assignmentId/skip',
+    {
+      schema: {
+        summary: 'Remove one occurrence of a chore (parents only)',
+        tags: ['assignments'],
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          properties: { assignmentId: uuidSchemaJson },
+          required: ['assignmentId'],
+        },
+      },
+      preHandler: [authenticateUser],
+    },
+    async (request, reply) => {
+      try {
+        const { assignmentId } = validateParams(assignmentIdParamSchema, request);
+        const userId = request.user?.userId;
+        const skipped = await withTransaction(pool, async (client) => {
+          const row = await loadForSkip(client, assignmentId, userId);
+          if (row.status !== 'pending') {
+            throw new TransactionValidationError(400, 'Only an open chore can be removed');
+          }
+          const result = await client.query<{ skipped_at: Date }>(
+            `UPDATE task_assignments SET status = 'skipped', skipped_by = $2, skipped_at = NOW()
+             WHERE id = $1 RETURNING skipped_at`,
+            [assignmentId, userId],
+          );
+          if (row.rule_type === 'next_in_line' && row.child_id) {
+            await openTurn(client, row.household_id, row.task_id, row.child_id);
+          }
+          return result.rows[0].skipped_at;
+        });
+        return reply.code(200).send({
+          id: assignmentId,
+          status: 'skipped',
+          skippedBy: userId,
+          skippedAt: skipped.toISOString(),
+        });
+      } catch (error) {
+        return sendSkipError(fastify, reply, error, 'Failed to remove the chore');
+      }
+    },
+  );
+
+  /**
+   * POST /api/assignments/:assignmentId/unskip
+   * «Hent tilbake» (ST-4043): the occurrence is open again; a past day then reads «Forfalt».
+   * An «Etter tur» turn comes back only while the same child still has the turn.
+   */
+  fastify.post<{ Params: { assignmentId: string } }>(
+    '/api/assignments/:assignmentId/unskip',
+    {
+      schema: {
+        summary: 'Bring back a removed occurrence of a chore (parents only)',
+        tags: ['assignments'],
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          properties: { assignmentId: uuidSchemaJson },
+          required: ['assignmentId'],
+        },
+      },
+      preHandler: [authenticateUser],
+    },
+    async (request, reply) => {
+      try {
+        const { assignmentId } = validateParams(assignmentIdParamSchema, request);
+        const date = await withTransaction(pool, async (client) => {
+          const row = await loadForSkip(client, assignmentId, request.user?.userId);
+          if (row.status !== 'skipped') {
+            throw new TransactionValidationError(400, 'This chore was not removed');
+          }
+          if (row.rule_type === 'next_in_line') {
+            // One open turn per chore: the one skip gave the same child is dropped again
+            const open = await client.query<{ id: string; child_id: string | null }>(
+              `SELECT id, child_id FROM task_assignments
+               WHERE task_id = $1 AND status = 'pending' FOR UPDATE`,
+              [row.task_id],
+            );
+            if (open.rows.some((o) => o.child_id !== row.child_id)) {
+              throw new TransactionValidationError(409, 'The turn has moved to someone else');
+            }
+            await client.query(
+              `DELETE FROM task_assignments WHERE task_id = $1 AND status = 'pending'`,
+              [row.task_id],
+            );
+          }
+          await client.query(
+            `UPDATE task_assignments SET status = 'pending', skipped_by = NULL, skipped_at = NULL
+             WHERE id = $1`,
+            [assignmentId],
+          );
+          return row.date;
+        });
+        return reply.code(200).send({ id: assignmentId, status: 'pending', date });
+      } catch (error) {
+        return sendSkipError(fastify, reply, error, 'Failed to bring back the chore');
+      }
+    },
+  );
+
+  /**
+   * GET /api/households/:householdId/assignments/skipped
+   * «Fjernet denne uken» (ST-4043): occurrences removed in the last 7 days, newest first.
+   * Parents only.
+   */
+  fastify.get<{ Params: { householdId: string } }>(
+    '/api/households/:householdId/assignments/skipped',
+    {
+      schema: {
+        summary: 'Occurrences a parent removed in the last 7 days',
+        tags: ['assignments'],
+        security: [{ bearerAuth: [] }],
+        params: {
+          type: 'object',
+          properties: { householdId: uuidSchemaJson },
+          required: ['householdId'],
+        },
+      },
+      preHandler: [authenticateUser, validateHouseholdMembership],
+    },
+    async (request, reply) => {
+      try {
+        const { householdId } = validateParams(householdIdParamSchema, request);
+        const role = request.household?.role;
+        if (role !== 'admin' && role !== 'parent') {
+          return reply.code(403).send({ error: 'Only parents can see removed chores' });
+        }
+        const result = await pool.query(
+          `SELECT ta.id, ta.task_id, t.name AS title, ta.child_id, c.name AS child_name,
+                  ta.date::text AS date, ta.skipped_at, ta.skipped_by,
+                  COALESCE(NULLIF(u.first_name, ''), u.name, u.email) AS skipped_by_name
+           FROM task_assignments ta
+           JOIN tasks t ON t.id = ta.task_id
+           LEFT JOIN children c ON c.id = ta.child_id
+           LEFT JOIN users u ON u.id = ta.skipped_by
+           WHERE ta.household_id = $1 AND ta.status = 'skipped'
+             AND ta.skipped_at >= NOW() - INTERVAL '7 days'
+           ORDER BY ta.skipped_at DESC`,
+          [householdId],
+        );
+        return reply.code(200).send({
+          skipped: result.rows.map((row) => ({
+            id: row.id,
+            taskId: row.task_id,
+            title: row.title,
+            childId: row.child_id,
+            childName: row.child_name,
+            date: row.date,
+            skippedAt: row.skipped_at.toISOString(),
+            skippedBy: row.skipped_by,
+            skippedByName: row.skipped_by_name ?? null,
+          })),
+        });
+      } catch (error) {
+        if (error instanceof z.ZodError) {
+          return reply.code(400).send({ error: 'Validation failed' });
+        }
+        fastify.log.error(error, 'Failed to fetch removed chores');
+        return reply.code(500).send({ error: 'Failed to fetch removed chores' });
       }
     },
   );
