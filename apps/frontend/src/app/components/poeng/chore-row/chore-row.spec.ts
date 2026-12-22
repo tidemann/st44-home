@@ -327,5 +327,38 @@ describe('ChoreRow', () => {
       vi.advanceTimersByTime(SWIPE_OUT_MS + 50);
       expect(actions).toEqual(['done']);
     });
+
+    it('releases the click guard soon after the lift, so «Angre» answers the first tap (ST-4062)', () => {
+      fixture.componentRef.setInput('canSkip', true);
+      fixture.detectChanges();
+      const outside = document.createElement('button');
+      document.body.append(outside);
+      let taps = 0;
+      outside.addEventListener('click', () => taps++);
+      card().dispatchEvent(pointer('pointerdown', 'touch', 300, 100));
+      card().dispatchEvent(pointer('pointermove', 'touch', 100, 100));
+      card().dispatchEvent(pointer('pointerup', 'touch', 100, 100));
+      // A phone sends no click after a swipe, so nothing uses up the guard
+      vi.advanceTimersByTime(SWIPE_OUT_MS + 450);
+      outside.click();
+      expect(taps).toBe(1);
+      outside.remove();
+    });
+
+    it('still swallows a click that comes right after the swipe lift (ST-4062)', () => {
+      fixture.componentRef.setInput('canSkip', true);
+      fixture.detectChanges();
+      const outside = document.createElement('button');
+      document.body.append(outside);
+      let taps = 0;
+      outside.addEventListener('click', () => taps++);
+      card().dispatchEvent(pointer('pointerdown', 'pen', 300, 100));
+      card().dispatchEvent(pointer('pointermove', 'pen', 100, 100));
+      card().dispatchEvent(pointer('pointerup', 'pen', 100, 100));
+      vi.advanceTimersByTime(100);
+      outside.click();
+      expect(taps).toBe(0);
+      outside.remove();
+    });
   });
 });
