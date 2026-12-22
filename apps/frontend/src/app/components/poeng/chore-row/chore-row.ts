@@ -270,7 +270,7 @@ export class ChoreRow {
     this.swipeStart = null;
     if (!this.dragging()) return;
     // The lift that ends a swipe must not also tap what is under the finger
-    swallowNextClick();
+    swallowNextClick(true);
     const commit = lifted && this.armed();
     const dir = this.offset() > 0 ? 1 : -1;
     this.dragging.set(false);
@@ -383,7 +383,7 @@ export class ChoreRow {
  * the finger, so the click after the lift can land on another row: catch it on the window,
  * in the capture phase. Released shortly after the lift if no click comes.
  */
-function swallowNextClick(): void {
+function swallowNextClick(lifted = false): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const release = () => {
     clearTimeout(timer);
@@ -400,6 +400,11 @@ function swallowNextClick(): void {
     timer = setTimeout(release, 400);
   };
   window.addEventListener('click', swallow, true);
+  if (lifted) {
+    // Called from inside the lift (a swipe, ST-4060): its click comes now or never
+    timer = setTimeout(release, 400);
+    return;
+  }
   window.addEventListener('pointerup', onLift, true);
   // Never hold on to a click for long, whatever the browser does
   timer = setTimeout(release, 5000);
