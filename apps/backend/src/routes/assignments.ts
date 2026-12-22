@@ -244,7 +244,7 @@ async function loadForSkip(
   const row = result.rows[0];
   if (!row) throw new TransactionValidationError(404, 'Assignment not found');
   if (row.role !== 'admin' && row.role !== 'parent') {
-    throw new TransactionValidationError(403, 'Only parents can remove a chore');
+    throw new TransactionValidationError(403, 'Only parents can remove or bring back a chore');
   }
   return row;
 }
@@ -1719,7 +1719,7 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
         return reply.code(200).send({
           id: assignmentId,
           status: 'skipped',
-          skippedBy: userId,
+          skippedBy: userId ?? null,
           skippedAt: skipped.toISOString(),
         });
       } catch (error) {
@@ -1758,18 +1758,25 @@ export default async function assignmentRoutes(fastify: FastifyInstance) {
           }
           if (row.rule_type === 'next_in_line') {
             // One open turn per chore: the one skip gave the same child is dropped again
-            const open = await client.query<{ id: string; child_id: string | null }>(
-              `SELECT id, child_id FROM task_assignments
+            const open = await client.query<{
+              id: string;
+              child_id: string | null;
+              submitted_at: Date | null;
+            }>(
+              `SELECT id, child_id, submitted_at FROM task_assignments
                WHERE task_id = $1 AND status = 'pending' FOR UPDATE`,
               [row.task_id],
             );
             if (open.rows.some((o) => o.child_id !== row.child_id)) {
               throw new TransactionValidationError(409, 'The turn has moved to someone else');
             }
-            await client.query(
-              `DELETE FROM task_assignments WHERE task_id = $1 AND status = 'pending'`,
-              [row.task_id],
-            );
+            // Never drop a turn the child has already handed in to a parent
+            if (open.rows.some((o) => o.submitted_at)) {
+              throw new TransactionValidationError(409, 'The new turn is waiting for a parent');
+            }
+            await client.query('DELETE FROM task_assignments WHERE id = ANY($1::uuid[])', [
+              open.rows.map((o) => o.id),
+            ]);
           }
           await client.query(
             `UPDATE task_assignments SET status = 'pending', skipped_by = NULL, skipped_at = NULL

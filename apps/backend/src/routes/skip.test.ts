@@ -167,6 +167,15 @@ describe('Fjern denne gangen (ST-4043)', () => {
       headers: auth(token.Emma),
     });
     assert.strictEqual(list.statusCode, 403);
+
+    // A parent of another household cannot touch it
+    const other = await registerAndLogin(
+      app,
+      `test-st4043-other-${Date.now()}@example.com`,
+      'TestPass123!',
+    );
+    assert.strictEqual((await unskip(rowId, other.accessToken)).statusCode, 403);
+    assert.strictEqual((await rowsOf(taskId))[0].status, 'skipped');
   });
 
   test('a removed chore gives no points, leaves the list and cannot be ticked', async () => {
@@ -185,8 +194,14 @@ describe('Fjern denne gangen (ST-4043)', () => {
     assert.strictEqual(tick.statusCode, 400, tick.body);
     assert.strictEqual(await pointsOf(child.Emma), before);
 
-    // Removing twice, or bringing back an open chore, is refused
+    // Removing twice, removing a done chore, or bringing back an open chore, is refused
     assert.strictEqual((await skip(rowId)).statusCode, 400);
+    const doneId = await insertRow(taskId, child.Emma, isoDay(-2));
+    assert.strictEqual(
+      (await post(`/api/assignments/${doneId}/complete`, token.Emma)).statusCode,
+      200,
+    );
+    assert.strictEqual((await skip(doneId)).statusCode, 400);
     const open = await insertRow(taskId, child.Emma, isoDay(1));
     assert.strictEqual((await unskip(open)).statusCode, 400);
   });
@@ -313,6 +328,14 @@ describe('Fjern denne gangen (ST-4043)', () => {
     assert.strictEqual(back.assignmentId, first.assignmentId);
     assert.strictEqual(back.turnChildId, child.Emma);
     assert.strictEqual((await rowsOf(taskId)).filter((r) => r.status === 'pending').length, 1);
+
+    // Emma hands in the new turn: bringing the old one back would drop it
+    assert.strictEqual((await skip(first.assignmentId!)).statusCode, 200);
+    const handedIn = (await turnOf(taskId)).assignmentId;
+    await pool.query('UPDATE task_assignments SET submitted_at = NOW() WHERE id = $1', [handedIn]);
+    assert.strictEqual((await unskip(first.assignmentId!)).statusCode, 409);
+    await pool.query('UPDATE task_assignments SET submitted_at = NULL WHERE id = $1', [handedIn]);
+    assert.strictEqual((await unskip(first.assignmentId!)).statusCode, 200);
 
     // Removed again, then Emma does her new turn: it is Jonas's now, so it cannot come back
     assert.strictEqual((await skip(first.assignmentId!)).statusCode, 200);
