@@ -548,7 +548,7 @@ async function getMyTasks(
            OR ($4 AND ta.date < $3 AND ta.date >= $3::date - 6 AND ${WINDOW_DUE_DATE_SQL} IS NOT NULL
                AND (ta.status = 'pending' OR tc.completed_at::date = $3::date))
          )
-         AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending')
+         AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending') AND ta.status <> 'skipped'
        ORDER BY t.name ASC`,
       [childId, householdId, taskDate, week],
     );
@@ -612,7 +612,7 @@ async function getMyTasks(
        WHERE ta.household_id = $1
          AND c.is_adult = TRUE
          AND ta.date = $2
-         AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending')
+         AND NOT (t.rule_type = 'next_in_line' AND ta.status = 'pending') AND ta.status <> 'skipped'
        ORDER BY c.name ASC, t.name ASC`,
       [householdId, taskDate],
     );

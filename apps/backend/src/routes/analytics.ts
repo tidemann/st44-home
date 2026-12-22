@@ -106,7 +106,7 @@ async function calculateStreak(
         COUNT(*) as total_tasks,
         SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_tasks
       FROM task_assignments
-      WHERE child_id = $1 AND household_id = $2
+      WHERE child_id = $1 AND household_id = $2 AND status <> 'skipped'
       GROUP BY date
       ORDER BY date DESC
     ),
@@ -178,7 +178,7 @@ async function getHouseholdAnalytics(
         SUM(CASE WHEN ta.status = 'completed' THEN COALESCE((SELECT SUM(tc.points_earned) FROM task_completions tc WHERE tc.task_assignment_id = ta.id), t.points) ELSE 0 END) as total_points
       FROM task_assignments ta
       JOIN tasks t ON ta.task_id = t.id
-      WHERE ta.household_id = $1
+      WHERE ta.household_id = $1 AND ta.status <> 'skipped'
         AND ta.date >= $2::date
         AND ta.date < $3::date
         AND NOT EXISTS (SELECT 1 FROM children ac WHERE ac.id = ta.child_id AND ac.is_adult)`,
@@ -192,7 +192,7 @@ async function getHouseholdAnalytics(
         SUM(CASE WHEN ta.status = 'completed' THEN COALESCE((SELECT SUM(tc.points_earned) FROM task_completions tc WHERE tc.task_assignment_id = ta.id), t.points) ELSE 0 END) as total_points
       FROM task_assignments ta
       JOIN tasks t ON ta.task_id = t.id
-      WHERE ta.household_id = $1
+      WHERE ta.household_id = $1 AND ta.status <> 'skipped'
         AND ta.date >= $2::date
         AND ta.date < $3::date
         AND NOT EXISTS (SELECT 1 FROM children ac WHERE ac.id = ta.child_id AND ac.is_adult)`,
@@ -250,7 +250,7 @@ async function getHouseholdAnalytics(
           SUM(CASE WHEN ta.status = 'completed' THEN COALESCE((SELECT SUM(tc.points_earned) FROM task_completions tc WHERE tc.task_assignment_id = ta.id), t.points) ELSE 0 END) as points_earned
         FROM task_assignments ta
         JOIN tasks t ON ta.task_id = t.id
-        WHERE ta.child_id = $1
+        WHERE ta.child_id = $1 AND ta.status <> 'skipped'
           AND ta.household_id = $2
           AND ta.date >= $3::date
           AND ta.date < $4::date
@@ -403,7 +403,7 @@ async function getChildAnalytics(
         SUM(CASE WHEN ta.status = 'completed' THEN COALESCE((SELECT SUM(tc.points_earned) FROM task_completions tc WHERE tc.task_assignment_id = ta.id), t.points) ELSE 0 END) as points_earned
       FROM task_assignments ta
       JOIN tasks t ON ta.task_id = t.id
-      WHERE ta.child_id = $1
+      WHERE ta.child_id = $1 AND ta.status <> 'skipped'
         AND ta.household_id = $2
         AND ta.date >= $3::date
         AND ta.date < $4::date`,
@@ -424,7 +424,7 @@ async function getChildAnalytics(
         SUM(CASE WHEN ta.status = 'completed' THEN COALESCE((SELECT SUM(tc.points_earned) FROM task_completions tc WHERE tc.task_assignment_id = ta.id), t.points) ELSE 0 END) as points_earned
       FROM task_assignments ta
       JOIN tasks t ON ta.task_id = t.id
-      WHERE ta.child_id = $1
+      WHERE ta.child_id = $1 AND ta.status <> 'skipped'
         AND ta.household_id = $2
         AND ta.date >= $3::date
         AND ta.date < $4::date`,
@@ -445,7 +445,7 @@ async function getChildAnalytics(
         SUM(CASE WHEN ta.status = 'completed' THEN COALESCE((SELECT SUM(tc.points_earned) FROM task_completions tc WHERE tc.task_assignment_id = ta.id), t.points) ELSE 0 END) as points_earned
       FROM task_assignments ta
       JOIN tasks t ON ta.task_id = t.id
-      WHERE ta.child_id = $1
+      WHERE ta.child_id = $1 AND ta.status <> 'skipped'
         AND ta.household_id = $2
         AND ta.date >= $3::date
         AND ta.date < $4::date

@@ -134,7 +134,7 @@ async function calculateStreak(childId: string, householdId: string): Promise<nu
         COUNT(*) as total_tasks,
         SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_tasks
       FROM task_assignments
-      WHERE child_id = $1 AND household_id = $2
+      WHERE child_id = $1 AND household_id = $2 AND status <> 'skipped'
       GROUP BY date
       ORDER BY date DESC
     ),
@@ -242,7 +242,7 @@ async function getDashboardStats(
        FROM task_assignments ta
        JOIN tasks t ON ta.task_id = t.id
        LEFT JOIN children c ON ta.child_id = c.id
-       WHERE ta.household_id = $1 AND ta.date = $2
+       WHERE ta.household_id = $1 AND ta.date = $2 AND ta.status <> 'skipped'
        ORDER BY ta.status ASC, t.name ASC
        LIMIT 10`,
       [householdId, today],
@@ -280,7 +280,7 @@ async function getDashboardStats(
        FROM task_assignments ta
        JOIN tasks t ON ta.task_id = t.id
        LEFT JOIN children c ON ta.child_id = c.id
-       WHERE ta.household_id = $1 AND ta.date >= $2 AND ta.date < $3
+       WHERE ta.household_id = $1 AND ta.date >= $2 AND ta.date < $3 AND ta.status <> 'skipped'
        ORDER BY ta.date ASC, t.name ASC
        LIMIT 10`,
       [householdId, tomorrowStr, nextWeekStr],

@@ -8,7 +8,8 @@ import { AssignmentSubtaskSchema } from './subtask.schema.js';
 /**
  * Assignment Status
  */
-export const AssignmentStatusSchema = z.enum(['pending', 'completed']);
+// ST-4043: 'skipped' = a parent removed this occurrence («Fjern»); the lists leave it out
+export const AssignmentStatusSchema = z.enum(['pending', 'completed', 'skipped']);
 
 export type AssignmentStatus = z.infer<typeof AssignmentStatusSchema>;
 
@@ -48,6 +49,47 @@ export const AssignmentSchema = z.object({
  * Assignment type inferred from schema
  */
 export type Assignment = z.infer<typeof AssignmentSchema>;
+
+/** POST /api/assignments/:id/skip (ST-4043) */
+export const SkipAssignmentResponseSchema = z.object({
+  id: z.string().uuid(),
+  status: z.literal('skipped'),
+  skippedBy: z.string().uuid().nullable(),
+  skippedAt: z.string().datetime(),
+});
+
+export type SkipAssignmentResponse = z.infer<typeof SkipAssignmentResponseSchema>;
+
+/** POST /api/assignments/:id/unskip (ST-4043): open again; a past date reads «Forfalt» */
+export const UnskipAssignmentResponseSchema = z.object({
+  id: z.string().uuid(),
+  status: z.literal('pending'),
+  date: z.string().date(),
+});
+
+export type UnskipAssignmentResponse = z.infer<typeof UnskipAssignmentResponseSchema>;
+
+/** One row of «Fjernet denne uken» (ST-4043) */
+export const SkippedAssignmentSchema = z.object({
+  id: z.string().uuid(),
+  taskId: z.string().uuid(),
+  title: z.string(),
+  childId: z.string().uuid().nullable(),
+  childName: z.string().nullable(),
+  date: z.string().date(),
+  skippedAt: z.string().datetime(),
+  skippedBy: z.string().uuid().nullable(),
+  skippedByName: z.string().nullable(),
+});
+
+export type SkippedAssignment = z.infer<typeof SkippedAssignmentSchema>;
+
+/** GET /api/households/:householdId/assignments/skipped: removed in the last 7 days, newest first */
+export const SkippedAssignmentsResponseSchema = z.object({
+  skipped: z.array(SkippedAssignmentSchema),
+});
+
+export type SkippedAssignmentsResponse = z.infer<typeof SkippedAssignmentsResponseSchema>;
 
 /**
  * Assignment Filters Schema

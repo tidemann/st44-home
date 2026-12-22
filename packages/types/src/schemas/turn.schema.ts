@@ -27,6 +27,11 @@ export const TaskTurnSchema = z.object({
   turnChildId: z.string().uuid().nullable(),
   /** When the child handed in the open turn (ST-2185); a parent cannot remind about it then */
   submittedAt: z.string().nullable().optional(),
+  /**
+   * Day of the open turn (ST-4043). After «Fjern» the same child gets a new turn dated the next
+   * day, so a turn dated after today is not due yet.
+   */
+  turnDate: z.string().date().nullable().optional(),
   /** Code in the link https://home.st44.no/s/<code>; only sent to parents */
   scanCode: z.string().nullable(),
 });

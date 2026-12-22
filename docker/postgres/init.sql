@@ -43,7 +43,8 @@ VALUES
   ('054', 'add_redemption_decision', NOW()),
   ('064', 'record_missing_migration_versions', NOW()),
   ('065', 'monthly_rule_type', NOW()),
-  ('066', 'anyone_can_take', NOW())
+  ('066', 'anyone_can_take', NOW()),
+  ('067', 'assignment_skipped', NOW())
 ON CONFLICT (version) DO NOTHING;
 
 -- Users table for authentication (supports email/password and OAuth)
@@ -211,11 +212,13 @@ CREATE TABLE IF NOT EXISTS task_assignments (
   task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
   child_id UUID REFERENCES children(id) ON DELETE CASCADE, -- Nullable for household-wide tasks
   date DATE NOT NULL, -- Renamed from due_date (migration 021)
-  status VARCHAR(50) DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'overdue', 'expired')),
+  status VARCHAR(50) DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'overdue', 'expired', 'skipped')),
   reminder_sent_at TIMESTAMP WITH TIME ZONE, -- Added in migration 052: "due" push reminder sent
   submitted_at TIMESTAMP WITH TIME ZONE, -- Added in migration 057: sent to a parent for approval
   next_turn_notified_at TIMESTAMP WITH TIME ZONE, -- Added in migration 062: "din tur neste gang" push sent
   completed_by UUID REFERENCES children(id) ON DELETE SET NULL, -- migration 066: who did it, when not the assigned child
+  skipped_by UUID REFERENCES users(id) ON DELETE SET NULL, -- migration 067: the parent who removed this occurrence («Fjern»)
+  skipped_at TIMESTAMP WITH TIME ZONE, -- migration 067: when it was removed
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
