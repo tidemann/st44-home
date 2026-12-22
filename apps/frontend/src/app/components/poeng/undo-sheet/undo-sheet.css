@@ -1,0 +1,57 @@
+/* Phone: fixed 8 px above the nav divider, in the 22 px gutter (ST-4040 drawing 2) */
+:host {
+  position: fixed;
+  left: var(--gutter);
+  right: var(--gutter);
+  bottom: calc(var(--nav-band) + 8px + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  display: block;
+}
+
+/* White, 1.5 px muted edge, the sheet shadow, 13 px radius; 58 px with one line */
+.sheet {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 11px 11px 15px;
+  background: var(--surface);
+  border: var(--popup-edge);
+  border-radius: var(--r-card);
+  box-shadow: var(--popup-shadow);
+}
+
+/* Body 16 in Text; a long title stops after 2 lines with «…» (worst case, drawing 6) */
+.msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: 16px;
+  line-height: 1.3;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.undo {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* PC: the same sheet, 428 px, at the bottom of the list column, 24 px from the bottom */
+@media (min-width: 1024px) {
+  :host {
+    position: sticky;
+    left: auto;
+    right: auto;
+    bottom: 24px;
+    max-width: 428px;
+    margin-top: 16px;
+  }
+}

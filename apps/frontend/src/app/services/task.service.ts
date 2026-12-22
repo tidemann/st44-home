@@ -12,6 +12,10 @@ import type {
   PaginationMeta,
   AssignmentSubtask,
   SubtaskState,
+  SkipAssignmentResponse,
+  UnskipAssignmentResponse,
+  SkippedAssignment,
+  SkippedAssignmentsResponse,
 } from '@st44/types';
 import { summarizeSubtasks } from '@st44/types';
 
@@ -599,6 +603,32 @@ export class TaskService {
     });
 
     return result.pointsRemoved;
+  }
+
+  /**
+   * «Fjern» (ST-4043): a parent removes this one occurrence. No points, not overdue;
+   * the chore comes back next time. Leaves the local lists at once
+   */
+  async skipAssignment(assignmentId: string): Promise<SkipAssignmentResponse> {
+    const result = await this.apiService.post<SkipAssignmentResponse>(
+      `/assignments/${assignmentId}/skip`,
+      {},
+    );
+    this.assignmentsSignal.update((list) => list.filter((a) => a.id !== assignmentId));
+    return result;
+  }
+
+  /** «Angre» / «Hent tilbake» (ST-4043): open again; a past day reads «Forfalt» */
+  async unskipAssignment(assignmentId: string): Promise<UnskipAssignmentResponse> {
+    return this.apiService.post<UnskipAssignmentResponse>(`/assignments/${assignmentId}/unskip`, {});
+  }
+
+  /** «Fjernet denne uken» on Oppgaver (ST-4043): removed in the last 7 days, newest first */
+  async getSkippedAssignments(householdId: string): Promise<SkippedAssignment[]> {
+    const result = await this.apiService.get<SkippedAssignmentsResponse>(
+      `/households/${householdId}/assignments/skipped`,
+    );
+    return result.skipped;
   }
 
   /**

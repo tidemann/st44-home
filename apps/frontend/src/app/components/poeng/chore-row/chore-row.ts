@@ -9,9 +9,25 @@ import {
   input,
   output,
   signal,
+  viewChild,
+  viewChildren,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { TakeCounterPill } from '../../take-counter-pill/take-counter-pill';
+
+/** A swipe starts only after the finger has moved this far, mostly sideways (ST-4043) */
+export const SWIPE_START_PX = 10;
+/** Lifting past this share of the row's width commits the swipe; below it springs back */
+export const SWIPE_COMMIT = 0.4;
+/** The slide-out after a committed swipe */
+export const SWIPE_OUT_MS = 180;
+
+/** What a swipe or the «⋯» menu asks the page to do */
+export type RowAct = 'done' | 'skip' | 'edit';
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+}
 
 /** The Android and iOS long-press threshold (ST-1391) */
 export const LONG_PRESS_MS = 500;
@@ -37,7 +53,11 @@ export const LONG_PRESS_SLOP_PX = 10;
   templateUrl: './chore-row.html',
   styleUrl: './chore-row.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '[class.wrap-meta]': 'wrapMeta()' },
+  host: {
+    '[class.wrap-meta]': 'wrapMeta()',
+    '[class.swipe-open]': 'offset() !== 0',
+    '(document:pointerdown)': 'onDocumentPointerDown($event)',
+  },
 })
 export class ChoreRow {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -126,11 +146,45 @@ export class ChoreRow {
   /** Tapped the title area */
   open = output<void>();
 
+  /**
+   * Swipe right = «Gjort» (ST-4043): the same action as the tick box. Open occurrences only
+   * (Forfalt, I dag, Etter tur); also «Merk som gjort» in the «⋯» menu
+   */
+  canDone = input<boolean>(false);
+
+  /** Swipe left = «Fjern» this time only (ST-4043). Parents only; also in the «⋯» menu */
+  canSkip = input<boolean>(false);
+
+  /** PC (≥ 1024): the «⋯» button with «Merk som gjort», «Rediger oppgaven», «Fjern denne gangen» */
+  menu = input<boolean>(false);
+
+  /** Swiped past 40 % or picked in the «⋯» menu */
+  act = output<RowAct>();
+
   /** The finger is down on the row: draws the 2 px Ink line */
   protected readonly held = signal(false);
 
+  /** How far the row is pulled sideways, in px; 0 at rest */
+  protected readonly offset = signal(0);
+
+  /** The finger is pulling the row: no transition, so it follows the finger */
+  protected readonly dragging = signal(false);
+
+  /** Past 40 %: lifting the finger now commits */
+  protected readonly armed = computed(() => {
+    const width = this.host.nativeElement.offsetWidth || 1;
+    return Math.abs(this.offset()) >= width * SWIPE_COMMIT;
+  });
+
+  protected readonly menuOpen = signal(false);
+
+  private readonly menuButton = viewChild<ElementRef<HTMLButtonElement>>('menuBtn');
+  private readonly menuItems = viewChildren<ElementRef<HTMLButtonElement>>('menuItem');
+
   private timer: ReturnType<typeof setTimeout> | null = null;
   private start: { x: number; y: number } | null = null;
+  /** Where a possible swipe started; null once the finger scrolls or lifts */
+  private swipeStart: { x: number; y: number; id: number } | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.cancelPress());
@@ -139,12 +193,22 @@ export class ChoreRow {
   protected readonly checkLabel = (title: string) =>
     $localize`:@@choreRow.check:Merk som ferdig: ${title}:title:`;
 
+  protected readonly menuLabel = (title: string) =>
+    $localize`:@@choreRow.moreLabel:Flere valg for ${title}:title:`;
+
+  protected readonly swipes = computed(() => this.canDone() || this.canSkip());
+
   protected onPointerDown(event: PointerEvent): void {
+    if (this.selectable()) return;
+    // A swipe is for a finger; the mouse has the «⋯» menu (ST-4043)
+    if (this.swipes() && event.pointerType !== 'mouse' && !this.menuOpen()) {
+      this.swipeStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    }
     // A mouse has no long press: desktop is unchanged (ST-1391)
-    if (!this.pressable() || this.selectable() || event.pointerType === 'mouse') return;
+    if (!this.pressable() || event.pointerType === 'mouse') return;
     // The tick-off box and a row action keep their own tap
     const target = event.target as HTMLElement | null;
-    if (target?.closest('.cb, [row-action]')) return;
+    if (target?.closest('.cb, [row-action], .more')) return;
 
     this.cancelPress();
     this.start = { x: event.clientX, y: event.clientY };
@@ -153,10 +217,132 @@ export class ChoreRow {
   }
 
   protected onPointerMove(event: PointerEvent): void {
-    if (!this.start) return;
-    const dx = event.clientX - this.start.x;
-    const dy = event.clientY - this.start.y;
-    if (Math.hypot(dx, dy) > LONG_PRESS_SLOP_PX) this.cancelPress();
+    if (this.start) {
+      const dx = event.clientX - this.start.x;
+      const dy = event.clientY - this.start.y;
+      if (Math.hypot(dx, dy) > LONG_PRESS_SLOP_PX) this.cancelPress();
+    }
+    this.moveSwipe(event);
+  }
+
+  protected onPointerUp(event: PointerEvent): void {
+    this.cancelPress();
+    this.endSwipe(event, true);
+  }
+
+  protected onPointerCancel(event: PointerEvent): void {
+    this.cancelPress();
+    this.endSwipe(event, false);
+  }
+
+  /** Starts only after ~10 px mostly sideways; vertical scrolling wins (ST-4043) */
+  private moveSwipe(event: PointerEvent): void {
+    const s = this.swipeStart;
+    if (!s || s.id !== event.pointerId) return;
+    const dx = event.clientX - s.x;
+    const dy = event.clientY - s.y;
+    if (!this.dragging()) {
+      if (Math.hypot(dx, dy) < SWIPE_START_PX) return;
+      const sideways = Math.abs(dx) > Math.abs(dy) * 1.5;
+      const allowed = dx > 0 ? this.canDone() : this.canSkip();
+      if (!sideways || !allowed) {
+        // Scrolling, or a direction this person cannot use: the row stays put
+        this.swipeStart = null;
+        return;
+      }
+      this.dragging.set(true);
+      (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+    }
+    const width = this.host.nativeElement.offsetWidth || 1;
+    const min = this.canSkip() ? -width : 0;
+    const max = this.canDone() ? width : 0;
+    this.offset.set(Math.min(max, Math.max(min, dx)));
+  }
+
+  private endSwipe(event: PointerEvent, lifted: boolean): void {
+    const s = this.swipeStart;
+    if (!s || s.id !== event.pointerId) return;
+    this.swipeStart = null;
+    if (!this.dragging()) return;
+    // The lift that ends a swipe must not also tap what is under the finger
+    swallowNextClick();
+    const commit = lifted && this.armed();
+    const dir = this.offset() > 0 ? 1 : -1;
+    this.dragging.set(false);
+    if (!commit) {
+      this.offset.set(0);
+      return;
+    }
+    navigator.vibrate?.(10);
+    const which: RowAct = dir > 0 ? 'done' : 'skip';
+    if (prefersReducedMotion()) {
+      // Reduced motion: no slide-out, the row just leaves
+      this.finish(which);
+      return;
+    }
+    this.offset.set(dir * (this.host.nativeElement.offsetWidth || 1));
+    setTimeout(() => this.finish(which), SWIPE_OUT_MS);
+  }
+
+  /** Back at rest without a transition: the page removes the row, or it stays if the call fails */
+  private finish(which: RowAct): void {
+    this.dragging.set(true);
+    this.offset.set(0);
+    this.act.emit(which);
+    requestAnimationFrame(() => this.dragging.set(false));
+  }
+
+  protected toggleMenu(): void {
+    if (this.menuOpen()) {
+      this.closeMenu(true);
+      return;
+    }
+    this.menuOpen.set(true);
+    // Focus the first item once the menu is drawn
+    requestAnimationFrame(() => this.menuItems()[0]?.nativeElement.focus());
+  }
+
+  protected closeMenu(refocus: boolean): void {
+    this.menuOpen.set(false);
+    if (refocus) this.menuButton()?.nativeElement.focus();
+  }
+
+  protected pickMenu(which: RowAct): void {
+    this.closeMenu(true);
+    if (which === 'edit') this.open.emit();
+    else this.act.emit(which);
+  }
+
+  /** Arrow keys move between the items, Escape closes and puts focus back on «⋯» */
+  protected onMenuKey(event: KeyboardEvent): void {
+    const items = this.menuItems().map((r) => r.nativeElement);
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    let next = -1;
+    if (event.key === 'ArrowDown') next = (at + 1) % items.length;
+    else if (event.key === 'ArrowUp') next = (at - 1 + items.length) % items.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = items.length - 1;
+    else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closeMenu(true);
+      return;
+    } else if (event.key === 'Tab') {
+      this.closeMenu(false);
+      return;
+    }
+    if (next >= 0) {
+      event.preventDefault();
+      items[next]?.focus();
+    }
+  }
+
+  /** A tap or click outside the open menu closes it */
+  protected onDocumentPointerDown(event: PointerEvent): void {
+    if (!this.menuOpen()) return;
+    const target = event.target as Node | null;
+    if (target && this.host.nativeElement.querySelector('.more-wrap')?.contains(target)) return;
+    this.closeMenu(false);
   }
 
   /** Lift before 500 ms, a scroll taking over (pointercancel) or leaving the row */
